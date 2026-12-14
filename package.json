@@ -1,0 +1,16 @@
+{
+  "name": "shoe-shoppee",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shoe Shoppee full-stack e-commerce application",
+  "scripts": {
+    "postinstall": "npm run install:all",
+    "install:all": "npm --prefix backend install --no-audit --no-fund --prefer-offline && npm --prefix frontend/web install --legacy-peer-deps --no-audit --no-fund --prefer-offline",
+    "build:frontend": "npm --prefix frontend/web run build",
+    "build:backend": "npm --prefix backend run build",
+    "build": "npm run build:frontend && npm run build:backend",
+    "start": "node start-dev.js",
+    "dev": "node start-dev.js",
+    "lint": "npm --prefix backend run build -- --noEmit && ./frontend/web/node_modules/.bin/tsc -p frontend/web/tsconfig.json --noEmit"
+  }
+}
