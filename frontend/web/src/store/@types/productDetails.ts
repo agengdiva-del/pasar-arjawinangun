@@ -18,7 +18,11 @@ export interface Product {
   image: string;
   brand: string;
   category: string;
+  categorySlug?: string;
   type: string;
+  unit?: string;
+  sizes?: string[];
+  shopId?: string;
   description: string;
   specs?: Record<string, string>;
   rating: number;
@@ -30,6 +34,10 @@ export interface Product {
   }[];
   numReviews: number;
   price: number;
+  originalPrice?: number;
+  flashSaleActive?: boolean;
+  flashSaleOffered?: boolean;
+  flashSaleDiscountPercent?: number;
   count: number;
   soldCount?: number;
   shopName?: string;

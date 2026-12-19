@@ -8,6 +8,8 @@ import {
   getUsers,
   putUpdateUserById,
   deleteUser,
+  postOpenOrUpdateShop,
+  getPublicShopProfile,
 } from "../controllers/user";
 import { protect, admin } from "../middleware/auth";
 
@@ -22,6 +24,17 @@ router.post("/login", asyncHandler(postAuthUser));
 // @route    POST /api/users
 // @access   Public
 router.post("/", asyncHandler(postRegisterUser));
+
+// @desc     Get Public Shop Storefront
+// @route    GET /api/users/shop/:id
+// @access   Public
+router.get("/shop/:id", asyncHandler(getPublicShopProfile));
+
+// @desc     Open or Update Seller Shop
+// @route    POST /api/users/shop
+// @access   Private
+router.post("/shop", asyncHandler(protect), asyncHandler(postOpenOrUpdateShop));
+router.put("/shop", asyncHandler(protect), asyncHandler(postOpenOrUpdateShop));
 
 // @desc     Get User Profile
 // @route    GET /api/users/profile

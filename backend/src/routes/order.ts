@@ -4,6 +4,7 @@ import {
   postNewOrder,
   getOrders,
   getAllOrders,
+  getSellerOrders,
   getOrderById,
   updateOrder,
 } from "../controllers/order";
@@ -20,6 +21,11 @@ router.post("/", asyncHandler(protect), asyncHandler(postNewOrder));
 // @route    GET /api/orders/all
 // @access   Private
 router.get("/all", asyncHandler(protect), asyncHandler(getOrders));
+
+// @desc     Get incoming Orders for Seller's Products
+// @route    GET /api/orders/seller
+// @access   Private
+router.get("/seller", asyncHandler(protect), asyncHandler(getSellerOrders));
 
 // @desc     Get all Orders
 // @route    GET /api/orders

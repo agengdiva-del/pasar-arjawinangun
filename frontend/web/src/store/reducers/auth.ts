@@ -8,6 +8,8 @@ import {
   registerAuthSuccess,
   registerAuthError,
   clearAuthError,
+  updateAuthShop,
+  getUserProfileSuccess,
 } from "../actions/actions";
 import { AuthState } from "../@types";
 import {
@@ -66,6 +68,35 @@ const reducer = createReducer(initialState, (builder) => {
     })
     .addCase(clearAuthError, (state, _action) => {
       state.errors.results = null;
+    })
+    .addCase(updateAuthShop, (state, action) => {
+      if (state.auth && action.payload) {
+        state.auth = {
+          ...state.auth,
+          hasShop: Boolean(action.payload.hasShop),
+          shopName: action.payload.shopName || "",
+          shopDescription: action.payload.shopDescription || "",
+          shopCity: action.payload.shopCity || "",
+          shopTier: action.payload.shopTier || "Star",
+          shopCreatedAt: action.payload.shopCreatedAt,
+        };
+        saveToLocalStorage("user", state.auth);
+      }
+    })
+    .addCase(getUserProfileSuccess, (state, action) => {
+      if (state.auth && action.payload && state.auth._id === action.payload._id) {
+        state.auth = {
+          ...state.auth,
+          name: action.payload.name || state.auth.name,
+          hasShop: Boolean(action.payload.hasShop),
+          shopName: action.payload.shopName || "",
+          shopDescription: action.payload.shopDescription || "",
+          shopCity: action.payload.shopCity || "",
+          shopTier: action.payload.shopTier || "Star",
+          shopCreatedAt: action.payload.shopCreatedAt,
+        };
+        saveToLocalStorage("user", state.auth);
+      }
     })
     .addDefaultCase((state, _action) => {
       state.isLoading = false;

@@ -1,10 +1,26 @@
 import { CartItem, Errors, Profile, ShippingAddress } from ".";
 
+export interface SellerSubOrder {
+  id: string;
+  shopId: string;
+  shopName: string;
+  items: CartItem[];
+  subtotal: number;
+  shippingFee: number;
+  status: string;
+}
+
 export interface Order {
   _id: string;
   shippingAddress: ShippingAddress;
-  paymentMethod: "PayPal" | "UPI" | "Cash";
+  shippingMode?: string;
+  paymentMethod: string;
+  voucherCode?: string;
+  discountAmount?: number;
+  pointsUsed?: number;
+  pointsDiscount?: number;
   orderItems: CartItem[];
+  sellerOrders?: SellerSubOrder[];
   totalItems: number;
   itemsPrice: number;
   taxPrice: number;

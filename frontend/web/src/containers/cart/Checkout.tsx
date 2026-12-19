@@ -17,6 +17,7 @@ const { Step } = Steps;
 
 export const Checkout: FC = () => {
   const [current, setCurrent] = useState(0);
+  const [pointsToUse, setPointsToUse] = useState(0);
   const history = useHistory();
 
   const { cartState } = useCart();
@@ -37,8 +38,21 @@ export const Checkout: FC = () => {
 
   const steps = [
     { title: "Alamat Pengiriman", content: <Shipping next={next} /> },
-    { title: "Metode Pembayaran", content: <Payment prev={prev} next={next} /> },
-    { title: "Konfirmasi Pesanan", content: <PlaceOrder prev={prev} /> },
+    {
+      title: "Tukar Poin (COD)",
+      content: (
+        <Payment
+          prev={prev}
+          next={next}
+          pointsToUse={pointsToUse}
+          setPointsToUse={setPointsToUse}
+        />
+      ),
+    },
+    {
+      title: "Konfirmasi COD",
+      content: <PlaceOrder prev={prev} pointsToUse={pointsToUse} />,
+    },
   ];
 
   return (

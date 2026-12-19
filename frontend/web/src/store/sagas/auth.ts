@@ -12,6 +12,8 @@ import {
   registerAuthRequest,
   registerAuthSuccess,
   registerAuthError,
+  clearUserProfile,
+  getUserProfileRequest,
 } from "../actions/actions";
 
 const loginAuth = function* (action: Action): Generator<any, void, any> {
@@ -27,11 +29,13 @@ const loginAuth = function* (action: Action): Generator<any, void, any> {
       ) {
         yield put(
           loginAuthError(
-            getCustomError(data?.error || "Gagal masuk ke akun Anda.")
+            getCustomError(data?.message || data?.error || "Gagal masuk ke akun Anda.")
           )
         );
       } else {
+        yield put(clearUserProfile());
         yield put(loginAuthSuccess(data));
+        yield put(getUserProfileRequest());
       }
     }
   } catch (error: any) {
@@ -52,11 +56,15 @@ const registerAuth = function* (action: Action): Generator<any, void, any> {
       ) {
         yield put(
           registerAuthError(
-            getCustomError(data?.error || "Gagal mendaftarkan akun baru.")
+            getCustomError(
+              data?.message || data?.error || "Gagal mendaftarkan akun baru."
+            )
           )
         );
       } else {
+        yield put(clearUserProfile());
         yield put(registerAuthSuccess(data));
+        yield put(getUserProfileRequest());
       }
     }
   } catch (error: any) {

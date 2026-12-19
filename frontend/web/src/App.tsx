@@ -5,11 +5,14 @@ import "./App.css";
 
 import { Header } from "./containers/auth/Header";
 import { Footer } from "./components/Footer";
+import { BottomNav } from "./components/BottomNav";
+import { SplashScreen } from "./components/SplashScreen";
 import { Routes } from "./routes/Routes";
 
 const App = () => {
   return (
     <BrowserRouter>
+      <SplashScreen />
       <Layout className="bg">
         <Layout.Header className="hdr">
           <Header />
@@ -20,6 +23,7 @@ const App = () => {
         <Layout.Footer className="ftr">
           <Footer />
         </Layout.Footer>
+        <BottomNav />
       </Layout>
     </BrowserRouter>
   );

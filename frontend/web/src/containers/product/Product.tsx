@@ -1,7 +1,7 @@
 // React
 import { FC, useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
-import { useParams, useHistory } from "react-router-dom";
+import { Link, useParams, useHistory } from "react-router-dom";
 
 // UI Library
 import {
@@ -17,10 +17,13 @@ import {
 import {
   ArrowLeftOutlined,
   FormOutlined,
-  ShoppingCartOutlined,
-  ThunderboltOutlined,
+  HeartFilled,
+  HeartOutlined,
+  MessageOutlined,
   SafetyCertificateOutlined,
   ShopOutlined,
+  ShoppingCartOutlined,
+  ThunderboltOutlined,
 } from "@ant-design/icons";
 
 // Redux
@@ -35,6 +38,7 @@ import { ProductReviewForm } from "./ProductReviewForm";
 import { Loading } from "../../components/Loading";
 import { Rating } from "../../components/Rating";
 import { formatRupiah, getFallbackImage } from "../../utils/format";
+import { fetchFavorites, toggleFavoriteApi } from "../../services/api";
 
 // Custom Hooks
 import { useAuth, useProductDetail } from "../../hooks";
@@ -49,6 +53,8 @@ export const Product: FC = () => {
   const { id }: ProductParams = useParams();
 
   const [qty, setQty] = useState<number>(1);
+  const [selectedSize, setSelectedSize] = useState<string>("");
+  const [isFav, setIsFav] = useState(false);
   const [visible, setVisible] = useState(false);
 
   const { authState } = useAuth();
@@ -58,6 +64,27 @@ export const Product: FC = () => {
   useEffect(() => {
     dispatch(getProductRequest(id));
   }, [dispatch, id]);
+
+  useEffect(() => {
+    if (productDetail?.sizes && productDetail.sizes.length > 0) {
+      setSelectedSize(productDetail.sizes[0]);
+    } else {
+      setSelectedSize("");
+    }
+  }, [productDetail]);
+
+  useEffect(() => {
+    if (!authState.auth) {
+      setIsFav(false);
+      return;
+    }
+    fetchFavorites()
+      .then((res: any) => {
+        const ids = Array.isArray(res?.data?.ids) ? res.data.ids : [];
+        setIsFav(ids.includes(id));
+      })
+      .catch(() => {});
+  }, [authState.auth, id]);
 
   useEffect(() => {
     if (productState.messages.message !== null) {
@@ -72,14 +99,45 @@ export const Product: FC = () => {
     }
   }, [dispatch, errors.results]);
 
+  const handleToggleFav = async () => {
+    if (!authState.auth) {
+      message.info("Masuk terlebih dahulu untuk menyimpan wishlist.");
+      history.push("/login");
+      return;
+    }
+    try {
+      const res = await toggleFavoriteApi(id);
+      setIsFav(Boolean(res?.data?.saved));
+      message.success(
+        res?.data?.saved ? "Disimpan ke Wishlist!" : "Dihapus dari Wishlist."
+      );
+    } catch {
+      message.error("Gagal memperbarui wishlist.");
+    }
+  };
+
   const addToCartHandler = (goToCart = false) => {
     if (productDetail) {
-      const { name, image, price, count, category } = productDetail;
+      const { name, image, price, count, category, shopId, shopName, unit } =
+        productDetail;
       const safeImage =
         !image || image === "/images/file.jpg"
           ? getFallbackImage(category)
           : image;
-      dispatch(addToCart({ id, name, image: safeImage, price, count, qty }));
+      dispatch(
+        addToCart({
+          id,
+          name: selectedSize ? `${name} (Uk. ${selectedSize})` : name,
+          image: safeImage,
+          price,
+          count,
+          qty,
+          shopId: shopId || "shop-01",
+          shopName: shopName || "Toko Pasar Arjawinangun",
+          unit: unit || "pcs",
+          variant: selectedSize || undefined,
+        })
+      );
 
       notification.success({
         message: "Berhasil Ditambahkan ke Keranjang",
@@ -134,6 +192,12 @@ export const Product: FC = () => {
       ? Object.entries(productDetail.specs)
       : [];
 
+  const chatShopQuery = `/pesan?shop=${encodeURIComponent(
+    productDetail.shopId || "shop-01"
+  )}&shopName=${encodeURIComponent(
+    productDetail.shopName || "Toko Pasar Arjawinangun"
+  )}`;
+
   return (
     <div className="page-shell">
       <div className="pdp-surface">
@@ -174,10 +238,13 @@ export const Product: FC = () => {
 
             <div className="pdp-shop-strip">
               <div className="pdp-shop-name">
-                <ShopOutlined style={{ color: "#ee4d2d" }} />
-                <span>
+                <ShopOutlined style={{ color: "#e91e63" }} />
+                <Link
+                  to={`/toko/${productDetail.user}`}
+                  style={{ color: "#222222", textDecoration: "none" }}
+                >
                   {productDetail.shopName || "Toko Pasar Arjawinangun"}
-                </span>
+                </Link>
                 {productDetail.shopTier &&
                   productDetail.shopTier !== "Reguler" && (
                     <span className="pdp-shop-tier">
@@ -190,19 +257,27 @@ export const Product: FC = () => {
                   Balas chat {productDetail.chatResponseRate ?? 95}% (~
                   {productDetail.chatResponseMinutes ?? 5} mnt)
                 </span>
-                {productDetail.searchRank && (
-                  <span>
-                    CTR {productDetail.searchRank.ctr}% · CVR{" "}
-                    {productDetail.searchRank.cvr}%
-                  </span>
-                )}
+                <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
+                  <Link
+                    to={`/toko/${productDetail.user}`}
+                    style={{ color: "#e91e63", fontWeight: 600 }}
+                  >
+                    Kunjungi Toko &rsaquo;
+                  </Link>
+                  <Link
+                    to={chatShopQuery}
+                    style={{ color: "#c2185b", fontWeight: 600 }}
+                  >
+                    <MessageOutlined /> Chat / Nego
+                  </Link>
+                </div>
               </div>
             </div>
           </Col>
 
           <Col xs={24} md={16} lg={17}>
             <div className="shopee-card-category">
-              {productDetail.isPromoted ? "Iklan · " : ""}
+              {productDetail.isPromoted ? "IKLAN · " : ""}
               {productDetail.category} · {productDetail.brand}
             </div>
             <h1 className="pdp-title">{productDetail.name}</h1>
@@ -217,21 +292,74 @@ export const Product: FC = () => {
               <span aria-hidden="true">·</span>
               <span>
                 {productDetail.count > 0
-                  ? `Tersedia ${productDetail.count} unit`
+                  ? `Tersedia ${productDetail.count} ${productDetail.unit || "unit"}`
                   : "Stok habis"}
               </span>
             </div>
 
             <div className="pdp-price-box">
+              {productDetail.flashSaleActive &&
+                productDetail.originalPrice &&
+                productDetail.originalPrice > productDetail.price && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                    <span
+                      style={{
+                        background: "#e91e63",
+                        color: "#fff",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        padding: "2px 6px",
+                        borderRadius: 4,
+                      }}
+                    >
+                      FLASH SALE -{productDetail.flashSaleDiscountPercent || 0}%
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 13,
+                        color: "#888",
+                        textDecoration: "line-through",
+                      }}
+                    >
+                      {formatRupiah(productDetail.originalPrice)}
+                    </span>
+                  </div>
+                )}
               <div className="pdp-price-value">
                 {formatRupiah(productDetail.price)}
+                {productDetail.unit && (
+                  <span style={{ fontSize: 14, color: "#777", fontWeight: 500 }}>
+                    {" "}
+                    / {productDetail.unit}
+                  </span>
+                )}
               </div>
               <span style={{ fontSize: 12.5, color: "#26aa99" }}>
-                Gratis Ongkir min. Rp 150.000
+                Gunakan kode ONGKIRGRATIS min. Rp 75.000
               </span>
             </div>
 
             <p className="pdp-desc">{productDetail.description}</p>
+
+            {Array.isArray(productDetail.sizes) && productDetail.sizes.length > 0 && (
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
+                  Pilih Ukuran:
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {productDetail.sizes.map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      className={`size-chip ${selectedSize === sz ? "active" : ""}`}
+                      onClick={() => setSelectedSize(sz)}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {specEntries.length > 0 && (
               <div className="pdp-specs-grid">
@@ -263,6 +391,12 @@ export const Product: FC = () => {
               </div>
 
               <div className="pdp-cta-row">
+                <Button
+                  icon={isFav ? <HeartFilled style={{ color: "#e91e63" }} /> : <HeartOutlined />}
+                  onClick={handleToggleFav}
+                >
+                  {isFav ? "Tersimpan" : "Wishlist"}
+                </Button>
                 <Button
                   disabled={productDetail.count === 0}
                   className="btn-shopee-outline"

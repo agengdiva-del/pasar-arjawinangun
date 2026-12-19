@@ -1,0 +1,272 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "URL Backend API (opsional, contoh: https://api.pasararjawinangun.id)"
+        required: false
+        type: string
+      server_url:
+        description: "URL Web Live jika ingin mode WebView online (opsional)"
+        required: false
+        type: string
+      version_name:
+        description: "Versi APK (contoh: 1.0.0)"
+        required: false
+        default: "1.0.0"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build APK (Pasar Arjawinangun)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    defaults:
+      run:
+        working-directory: frontend/web
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('frontend/web/capacitor.config.json', 'frontend/web/package.json') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Install frontend dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Build React web app
+        env:
+          CI: "false"
+          REACT_APP_PRODUCTION_API_ENDPOINT: ${{ inputs.api_base_url || vars.API_BASE_URL || secrets.API_BASE_URL || '' }}
+        run: npm run build
+
+      - name: Install Capacitor (Android)
+        run: npm install --no-save --legacy-peer-deps --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+
+      - name: Configure Capacitor server URL (optional)
+        env:
+          CAP_SERVER_URL: ${{ inputs.server_url || vars.APP_SERVER_URL || '' }}
+        run: |
+          if [ -n "$CAP_SERVER_URL" ]; then
+            node -e '
+              const fs = require("fs");
+              const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
+              cfg.server = Object.assign({}, cfg.server, { url: process.env.CAP_SERVER_URL });
+              fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2) + "\n");
+            '
+          fi
+
+      - name: Generate Android project
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Apply Pasar Arjawinangun Android metadata
+        env:
+          VERSION_NAME: ${{ inputs.version_name || '1.0.0' }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          import os, re, pathlib
+
+          manifest = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          if manifest.exists():
+              txt = manifest.read_text(encoding="utf-8")
+              if 'android.permission.INTERNET' not in txt:
+                  txt = txt.replace(
+                      "<application",
+                      '    <uses-permission android:name="android.permission.INTERNET" />\n\n    <application',
+                      1,
+                  )
+              if 'android:usesCleartextTraffic' not in txt:
+                  txt = txt.replace(
+                      "<application",
+                      '<application\n        android:usesCleartextTraffic="true"',
+                      1,
+                  )
+              manifest.write_text(txt, encoding="utf-8")
+
+          strings = pathlib.Path("android/app/src/main/res/values/strings.xml")
+          if strings.exists():
+              txt = strings.read_text(encoding="utf-8")
+              txt = re.sub(
+                  r'<string name="app_name">.*?</string>',
+                  '<string name="app_name">Pasar Arjawinangun</string>',
+                  txt,
+              )
+              txt = re.sub(
+                  r'<string name="title_activity_main">.*?</string>',
+                  '<string name="title_activity_main">Pasar Arjawinangun</string>',
+                  txt,
+              )
+              strings.write_text(txt, encoding="utf-8")
+
+          gradle = pathlib.Path("android/app/build.gradle")
+          if gradle.exists():
+              vname = os.environ.get("VERSION_NAME", "1.0.0")
+              vcode = os.environ.get("VERSION_CODE", "1")
+              txt = gradle.read_text(encoding="utf-8")
+              txt = re.sub(r'versionCode\s+\d+', f'versionCode {vcode}', txt, count=1)
+              txt = re.sub(r'versionName\s+"[^"]*"', f'versionName "{vname}"', txt, count=1)
+              gradle.write_text(txt, encoding="utf-8")
+          PY
+
+      - name: Generate Android App Icons & Splash Screens
+        run: |
+          if ! command -v convert >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+          fi
+
+          ICON_SRC="public/icons/icon-512.png"
+          SPLASH_PORT_SRC="public/images/android-splash.jpg"
+          SPLASH_BG_SRC="public/images/splash-bg.jpg"
+          RES_DIR="android/app/src/main/res"
+
+          # Adaptive icon solid pink background
+          mkdir -p "$RES_DIR/values"
+          cat > "$RES_DIR/values/ic_launcher_background.xml" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#e91e63</color>
+          </resources>
+          XML
+
+          # Launcher icons (standard, round, adaptive foreground)
+          for spec in "mdpi:48:108" "hdpi:72:162" "xhdpi:96:216" "xxhdpi:144:324" "xxxhdpi:192:432"; do
+            IFS=':' read -r DENSITY SIZE FG_SIZE <<< "$spec"
+            OUT="$RES_DIR/mipmap-$DENSITY"
+            mkdir -p "$OUT"
+            R=$((SIZE / 5))
+            HALF=$((SIZE / 2))
+            EDGE=$((SIZE - 1))
+
+            # Rounded square launcher icon
+            convert -size "${SIZE}x${SIZE}" xc:none -fill white -draw "roundrectangle 0,0 ${EDGE},${EDGE} ${R},${R}" /tmp/mask_sq.png
+            convert "$ICON_SRC" -resize "${SIZE}x${SIZE}" -alpha set /tmp/mask_sq.png -compose DstIn -composite "$OUT/ic_launcher.png"
+
+            # Circle launcher icon
+            convert -size "${SIZE}x${SIZE}" xc:none -fill white -draw "circle ${HALF},${HALF} ${HALF},0" /tmp/mask_rd.png
+            convert "$ICON_SRC" -resize "${SIZE}x${SIZE}" -alpha set /tmp/mask_rd.png -compose DstIn -composite "$OUT/ic_launcher_round.png"
+
+            # Adaptive foreground icon (kept inside safe center 72%)
+            INNER=$((FG_SIZE * 72 / 100))
+            convert -size "${FG_SIZE}x${FG_SIZE}" xc:none \
+              \( "$ICON_SRC" -resize "${INNER}x${INNER}" \) \
+              -gravity center -composite "$OUT/ic_launcher_foreground.png"
+          done
+
+          # Base splash + portrait densities
+          mkdir -p "$RES_DIR/drawable"
+          convert "$SPLASH_PORT_SRC" -resize 1080x1920^ -gravity center -extent 1080x1920 "$RES_DIR/drawable/splash.png"
+          for spec in "mdpi:320x480" "hdpi:480x800" "xhdpi:720x1280" "xxhdpi:960x1600" "xxxhdpi:1280x1920"; do
+            IFS=':' read -r DENSITY DIM <<< "$spec"
+            OUT="$RES_DIR/drawable-port-$DENSITY"
+            mkdir -p "$OUT"
+            convert "$SPLASH_PORT_SRC" -resize "${DIM}^" -gravity center -extent "$DIM" "$OUT/splash.png"
+          done
+
+          # Landscape splash densities
+          convert -size 260x260 xc:none -fill white -draw "roundrectangle 0,0 259,259 58,58" /tmp/ls_mask.png
+          convert "$ICON_SRC" -resize 260x260 -alpha set /tmp/ls_mask.png -compose DstIn -composite /tmp/ls_icon.png
+          convert "$SPLASH_BG_SRC" -resize 1920x1080^ -gravity center -extent 1920x1080 \
+            /tmp/ls_icon.png -gravity center -geometry +0-70 -composite \
+            -gravity center -font DejaVu-Sans-Bold -pointsize 52 -fill "#ffffff" -annotate +0+125 "Pasar Arjawinangun" \
+            /tmp/splash_land_master.png
+          for spec in "mdpi:480x320" "hdpi:800x480" "xhdpi:1280x720" "xxhdpi:1600x960" "xxxhdpi:1920x1280"; do
+            IFS=':' read -r DENSITY DIM <<< "$spec"
+            OUT="$RES_DIR/drawable-land-$DENSITY"
+            mkdir -p "$OUT"
+            convert /tmp/splash_land_master.png -resize "${DIM}^" -gravity center -extent "$DIM" "$OUT/splash.png"
+          done
+          rm -f /tmp/mask_sq.png /tmp/mask_rd.png /tmp/ls_mask.png /tmp/ls_icon.png /tmp/splash_land_master.png
+
+      - name: Build Debug APK
+        working-directory: frontend/web/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk ../pasar-arjawinangun-debug.apk
+
+      - name: Build Signed Release APK (opsional jika Keystore Secrets tersedia)
+        id: release_apk
+        working-directory: frontend/web/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "built=false" >> "$GITHUB_OUTPUT"
+            echo "Keystore secrets belum lengkap — melewati Release APK (Debug APK tetap tersedia)."
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="$PWD/app/release.keystore" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+          cp app/build/outputs/apk/release/app-release.apk ../pasar-arjawinangun-release.apk
+          rm -f app/release.keystore
+          echo "built=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pasar-arjawinangun-debug-apk
+          path: frontend/web/pasar-arjawinangun-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Release APK Artifact
+        if: ${{ steps.release_apk.outputs.built == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pasar-arjawinangun-release-apk
+          path: frontend/web/pasar-arjawinangun-release.apk
+          if-no-files-found: error
+          retention-days: 30

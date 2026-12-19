@@ -1,14 +1,15 @@
 // React
-import { FC } from "react";
+import { FC, useMemo } from "react";
 import { useDispatch } from "react-redux";
 import { useHistory } from "react-router-dom";
 
 // UI Library
-import { Button, PageHeader, Row, Col, Empty } from "antd";
+import { Button, Col, Empty, PageHeader, Row, Tag } from "antd";
 import {
-  ShoppingCartOutlined,
-  MoneyCollectOutlined,
   DeleteOutlined,
+  MoneyCollectOutlined,
+  ShopOutlined,
+  ShoppingCartOutlined,
 } from "@ant-design/icons";
 
 // Redux
@@ -24,6 +25,7 @@ import { CartSummary } from "../../components/CartSummary";
 
 // Custom Hooks
 import { useAuth, useCart } from "../../hooks";
+import { formatRupiah } from "../../utils/format";
 
 // Custom Types
 import { CartItem as item } from "../../store/@types";
@@ -40,8 +42,8 @@ export const Cart: FC = () => {
     dispatch(removeFromCart({ id }));
   };
 
-  const addToCartHandler = ({ id, name, image, price, count, qty }: item) => {
-    dispatch(addToCart({ id, name, image, price, count, qty }));
+  const addToCartHandler = (payload: item) => {
+    dispatch(addToCart(payload));
   };
 
   const emptyCartHandler = () => {
@@ -56,14 +58,28 @@ export const Cart: FC = () => {
     }
   };
 
+  const groupedByShop = useMemo(() => {
+    const safeList = Array.isArray(cartList) ? cartList : [];
+    const map = new Map<string, { shopName: string; items: item[]; subtotal: number }>();
+    for (const it of safeList) {
+      const name = it.shopName || "Toko Pasar Arjawinangun";
+      const key = it.shopId || name;
+      const group = map.get(key) || { shopName: name, items: [], subtotal: 0 };
+      group.items.push(it);
+      group.subtotal += Number(it.price || 0) * Number(it.qty || 1);
+      map.set(key, group);
+    }
+    return Array.from(map.values());
+  }, [cartList]);
+
   return (
     <div className="page-shell">
       <div className="marketplace-section">
         <PageHeader
           style={{ padding: "0 0 16px" }}
           onBack={() => history.push("/")}
-          title="Keranjang Belanja"
-          subTitle="Pasar Arjawinangun"
+          title="Keranjang Multitoko"
+          subTitle={`${groupedByShop.length} toko · Pasar Arjawinangun`}
           extra={[
             <Button key="2" onClick={() => history.push("/search")}>
               <ShoppingCartOutlined />
@@ -83,7 +99,7 @@ export const Cart: FC = () => {
 
         <Row gutter={[20, 20]}>
           <Col xs={24} lg={17}>
-            {!Array.isArray(cartList) || cartList.length === 0 ? (
+            {groupedByShop.length === 0 ? (
               <div className="empty">
                 <Empty description="Keranjang belanja Anda masih kosong" />
               </div>
@@ -95,13 +111,26 @@ export const Cart: FC = () => {
                     Kosongkan Keranjang
                   </Button>
                 </div>
-                {cartList.map((item) => (
-                  <OrderItem
-                    item={item}
-                    removeFromCart={removeFromCartHandler}
-                    addToCart={addToCartHandler}
-                    key={item.id}
-                  />
+                {groupedByShop.map((group) => (
+                  <div key={group.shopName} className="cart-shop-group">
+                    <div className="cart-shop-header">
+                      <span style={{ fontWeight: 700, color: "#222" }}>
+                        <ShopOutlined style={{ color: "#e91e63", marginRight: 6 }} />
+                        {group.shopName}
+                      </span>
+                      <Tag color="magenta">
+                        Subtotal: {formatRupiah(group.subtotal)}
+                      </Tag>
+                    </div>
+                    {group.items.map((it) => (
+                      <OrderItem
+                        item={it}
+                        removeFromCart={removeFromCartHandler}
+                        addToCart={addToCartHandler}
+                        key={it.id}
+                      />
+                    ))}
+                  </div>
                 ))}
               </>
             )}

@@ -13,12 +13,16 @@ import { config } from "dotenv";
 import morgan from "morgan";
 
 import { connectDB } from "./config/db";
+import { checkSupabaseHealth } from "./config/supabase";
 import { notFound, errorHandler } from "./middleware/error";
 
 import { router as orderRoutes } from "./routes/order";
 import { router as productRoutes } from "./routes/product";
 import { router as userRoutes } from "./routes/user";
+import { router as ecosystemRoutes } from "./routes/ecosystem";
 
+config({ path: path.resolve(__dirname, "../../.env.local") });
+config({ path: path.resolve(__dirname, "../../.env") });
 config();
 
 const app: Application = express();
@@ -29,13 +33,28 @@ if (process.env.NODE_ENV === "development") {
 
 connectDB();
 app.use(cors());
-app.use(json());
+app.use(json({ limit: "2mb" }));
+
+app.use((req: Request, _res: Response, next: NextFunction) => {
+  if (req.url === "/api/api" || req.url.startsWith("/api/api/")) {
+    req.url = req.url.replace(/^\/api\/api/, "/api");
+  }
+  next();
+});
+
+app.get("/api/health", async (_req: Request, res: Response) => {
+  const supabase = await checkSupabaseHealth();
+  res.json({
+    ok: true,
+    supabase,
+  });
+});
 
 app.use("/api/orders", orderRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/ecosystem", ecosystemRoutes);
 
-// Serve built React frontend in single-process AI Studio environment
 const frontendBuildPath = path.resolve(__dirname, "../../frontend/web/build");
 const frontendIndexPath = path.join(frontendBuildPath, "index.html");
 app.use(express.static(frontendBuildPath));
@@ -51,31 +70,8 @@ app.get("*", (req: Request, res: Response, next: NextFunction) => {
     .status(200)
     .type("html")
     .send(
-      `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta http-equiv="refresh" content="3"><title>Pasar Arjawinangun</title><style>body{font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f6f6f6;color:#222}div{background:#fff;border:1px solid #eaeaea;border-top:3px solid #ee4d2d;border-radius:6px;padding:24px 28px;text-align:center}strong{color:#ee4d2d}</style></head><body><div><strong>Pasar Arjawinangun</strong><p>Sedang menyiapkan etalase produk...</p></div></body></html>`
+      `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta http-equiv="refresh" content="3"><title>Pasar Arjawinangun</title><style>body{font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f6f6f6;color:#222}div{background:#fff;border:1px solid #eaeaea;border-top:3px solid #e91e63;border-radius:6px;padding:24px 28px;text-align:center}strong{color:#e91e63}</style></head><body><div><strong>Pasar Arjawinangun</strong><p>Sedang menyiapkan etalase produk...</p></div></body></html>`
     );
-});
-
-// Graceful route-level fallback if Mongoose throws when MongoDB is offline
-app.use((err: any, req: Request, res: Response, next: NextFunction) => {
-  if (
-    err?.name === "MongooseError" ||
-    err?.name === "MongoNetworkError" ||
-    err?.message?.includes("buffering timed out")
-  ) {
-    console.warn("[AI Studio] Database offline — returning mock empty response");
-    if (req.method === "GET") {
-      const expectsArray =
-        req.path.endsWith("s") ||
-        req.path.endsWith("s/") ||
-        req.path.includes("search") ||
-        req.path.endsWith("/all");
-      return res.json(expectsArray ? [] : {});
-    }
-    return res
-      .status(503)
-      .json({ error: "Service temporarily unavailable (database offline)" });
-  }
-  next(err);
 });
 
 app.use(notFound);
@@ -86,7 +82,7 @@ const PORT: number =
   (process.env.PORT && process.env.PORT !== "8080"
     ? Number(process.env.PORT)
     : 3000);
-const ENV: string | number = process.env.NODE_ENV || "development";
+const ENV: string = process.env.NODE_ENV || "development";
 
 app.listen(PORT, "0.0.0.0", () =>
   console.log(

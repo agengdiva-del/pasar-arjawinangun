@@ -1,32 +1,26 @@
-import { connect, connection, set } from "mongoose";
-
-export const isDBConnected = () => connection.readyState === 1;
+import {
+  bootstrapSupabaseSchemaIfPgConfigured,
+  getSupabaseStatus,
+  isPgConfigured,
+  isSupabaseConfigured,
+} from "./supabase";
 
 export const connectDB = async () => {
-  set("bufferCommands", false);
-
-  if (!process.env.MONGO_URI) {
-    console.warn(
-      " ⚠️  MONGO_URI not set — running with in-memory fallback store".yellow
+  if (isSupabaseConfigured()) {
+    const status = getSupabaseStatus();
+    console.log(
+      ` ⚡ Supabase ready (${status.url})${
+        status.serviceRole ? " [service role]" : " [publishable + local fallback]"
+      }`.cyan
     );
+    if (isPgConfigured()) {
+      await bootstrapSupabaseSchemaIfPgConfigured();
+    }
     return;
   }
 
-  try {
-    const con = await connect(process.env.MONGO_URI, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-      useCreateIndex: true,
-      useFindAndModify: false,
-      serverSelectionTimeoutMS: 2000,
-    });
-    console.log(
-      ` MongoDB Connected: `.inverse.green + ` ${con.connection.host}`
-    );
-  } catch (error: any) {
-    console.warn(
-      ` ⚠️  MongoDB not connected (${error?.message || "offline"}) — using in-memory fallback store`
-        .yellow
-    );
-  }
+  console.warn(
+    " ⚠️  Supabase env belum lengkap — menggunakan penyimpanan lokal (.data/store.json)"
+      .yellow
+  );
 };

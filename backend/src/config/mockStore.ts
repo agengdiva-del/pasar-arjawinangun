@@ -1,6 +1,14 @@
+import fs from "fs";
+import path from "path";
 import { hashSync, compare } from "bcryptjs";
 import { products as seedProducts } from "../data/products";
 import { users as seedUsers } from "../data/users";
+import {
+  buildDemoShops,
+  CORE_CATEGORIES,
+  EXTRA_ECOSYSTEM_ITEMS,
+  UserRole,
+} from "../data/ecosystem";
 import { ShopTier } from "../@types/Product";
 
 export interface MockReview {
@@ -19,13 +27,21 @@ export interface MockProduct {
   image: string;
   brand: string;
   category: string;
+  categorySlug?: string;
   type: string;
+  unit?: string;
+  sizes?: string[];
+  shopId?: string;
   description: string;
   specs: Record<string, string>;
   rating: number;
   reviews: MockReview[];
   numReviews: number;
   price: number;
+  originalPrice?: number;
+  flashSaleActive?: boolean;
+  flashSaleDiscountPercent?: number;
+  flashSaleOffered?: boolean;
   count: number;
   soldCount: number;
   shopName: string;
@@ -45,13 +61,33 @@ export interface MockUser {
   email: string;
   password: string;
   isAdmin: boolean;
+  role?: UserRole;
+  roles?: UserRole[];
+  hasShop?: boolean;
+  shopId?: string;
+  shopName?: string;
+  shopDescription?: string;
+  shopCity?: string;
+  shopTier?: ShopTier;
+  shopCreatedAt?: string;
   createdAt: string;
+}
+
+export interface SellerSubOrder {
+  id: string;
+  shopId: string;
+  shopName: string;
+  items: any[];
+  subtotal: number;
+  shippingFee: number;
+  status: "menunggu" | "diproses" | "dikirim" | "selesai" | "dibatalkan";
 }
 
 export interface MockOrder {
   _id: string;
   user: string | { _id: string; id?: string; name: string; email?: string };
   orderItems: any[];
+  sellerOrders?: SellerSubOrder[];
   totalItems: number;
   shippingAddress: {
     address: string;
@@ -59,32 +95,182 @@ export interface MockOrder {
     pincode: string;
     state: string;
   };
+  shippingMode?: "instant" | "scheduled" | "combined" | "heavy" | "pickup";
   paymentMethod: string;
+  voucherCode?: string;
+  discountAmount?: number;
+  pointsUsed?: number;
+  pointsDiscount?: number;
+  idempotencyKey?: string;
   itemsPrice: number;
   taxPrice: number;
   shippingPrice: number;
   totalPrice: number;
   isPaid: boolean;
-  paidOn?: Date;
+  paidOn?: Date | string;
   isDelivered: boolean;
-  deliveredOn?: Date;
+  deliveredOn?: Date | string;
   createdAt: string;
 }
 
-let idCounter = 100;
+let idCounter = 500;
 export const nextId = (prefix = "62000000000000000000") => {
   idCounter += 1;
   return `${prefix}${String(idCounter).padStart(4, "0")}`;
 };
 
-export const mockUsers: MockUser[] = seedUsers.map((u, idx) => ({
+const demoPasswordHash = hashSync("123456", 10);
+
+const baseUsers: MockUser[] = seedUsers.map((u, idx) => ({
   _id: `61000000000000000000${String(idx + 1).padStart(4, "0")}`,
   name: u.name,
   email: u.email,
   password: u.password,
   isAdmin: Boolean(u.isAdmin),
+  role: u.isAdmin ? "admin" : "buyer",
+  roles: u.isAdmin ? ["buyer", "seller", "admin"] : ["buyer"],
+  hasShop: idx === 0,
+  shopId: idx === 0 ? "shop-01" : undefined,
+  shopName: idx === 0 ? "Toko Pasar Arjawinangun" : "",
+  shopDescription:
+    idx === 0
+      ? "Pusat produk unggulan lokal Cirebon & Arjawinangun: batik, sepatu, kuliner, dan elektronik."
+      : "",
+  shopCity: "Arjawinangun, Kab. Cirebon",
+  shopTier: idx === 0 ? "Mall" : "Star",
+  shopCreatedAt:
+    idx === 0 ? new Date(Date.now() - 30 * 86400000).toISOString() : undefined,
   createdAt: new Date(Date.now() - (idx + 2) * 86400000).toISOString(),
 }));
+
+const extraRoleUsers: MockUser[] = [
+  {
+    _id: "610000000000000000000008",
+    name: "Siti Rahma (Pembeli)",
+    email: "pembeli@pasar.id",
+    password: demoPasswordHash,
+    isAdmin: false,
+    role: "buyer",
+    roles: ["buyer"],
+    hasShop: false,
+    shopName: "",
+    shopCity: "Arjawinangun, Kab. Cirebon",
+    shopTier: "Star",
+    createdAt: new Date(Date.now() - 25 * 86400000).toISOString(),
+  },
+  {
+    _id: "610000000000000000000009",
+    name: "Hj. Aminah (Pedagang)",
+    email: "pedagang@pasar.id",
+    password: demoPasswordHash,
+    isAdmin: false,
+    role: "seller",
+    roles: ["buyer", "seller"],
+    hasShop: true,
+    shopId: "shop-05",
+    shopName: "Kios Sayur Segar Bu Hj. Aminah",
+    shopDescription: "Sayur segar, cabai, bawang, dan bumbu dapur langsung dari petani lokal Arjawinangun.",
+    shopCity: "Los B-01, Pasar Arjawinangun",
+    shopTier: "Star+",
+    shopCreatedAt: new Date(Date.now() - 60 * 86400000).toISOString(),
+    createdAt: new Date(Date.now() - 60 * 86400000).toISOString(),
+  },
+  {
+    _id: "610000000000000000000010",
+    name: "Rizky Pratama (Kurir)",
+    email: "kurir@pasar.id",
+    password: demoPasswordHash,
+    isAdmin: false,
+    role: "courier",
+    roles: ["buyer", "courier"],
+    hasShop: false,
+    shopName: "",
+    shopCity: "Arjawinangun, Kab. Cirebon",
+    shopTier: "Star",
+    createdAt: new Date(Date.now() - 40 * 86400000).toISOString(),
+  },
+  {
+    _id: "610000000000000000000011",
+    name: "Kang Slamet (Penyedia Jasa)",
+    email: "jasa@pasar.id",
+    password: demoPasswordHash,
+    isAdmin: false,
+    role: "provider",
+    roles: ["buyer", "provider"],
+    hasShop: false,
+    shopName: "",
+    shopCity: "Arjawinangun, Kab. Cirebon",
+    shopTier: "Star",
+    createdAt: new Date(Date.now() - 45 * 86400000).toISOString(),
+  },
+  {
+    _id: "610000000000000000000012",
+    name: "Wawan Setiawan",
+    email: "wawan@pasar.id",
+    password: demoPasswordHash,
+    isAdmin: false,
+    role: "buyer",
+    roles: ["buyer"],
+    hasShop: false,
+    shopCity: "Tegalgubug, Arjawinangun",
+    shopTier: "Reguler",
+    createdAt: new Date(Date.now() - 18 * 86400000).toISOString(),
+  },
+  {
+    _id: "610000000000000000000013",
+    name: "Nadia Permata",
+    email: "nadia@pasar.id",
+    password: demoPasswordHash,
+    isAdmin: false,
+    role: "buyer",
+    roles: ["buyer"],
+    hasShop: false,
+    shopCity: "Jungjang, Arjawinangun",
+    shopTier: "Reguler",
+    createdAt: new Date(Date.now() - 15 * 86400000).toISOString(),
+  },
+  {
+    _id: "610000000000000000000014",
+    name: "Fikri Hakim",
+    email: "fikri@pasar.id",
+    password: demoPasswordHash,
+    isAdmin: false,
+    role: "buyer",
+    roles: ["buyer"],
+    hasShop: false,
+    shopCity: "Panguragan, Cirebon",
+    shopTier: "Reguler",
+    createdAt: new Date(Date.now() - 12 * 86400000).toISOString(),
+  },
+  {
+    _id: "610000000000000000000015",
+    name: "Lina Marlina",
+    email: "lina@pasar.id",
+    password: demoPasswordHash,
+    isAdmin: false,
+    role: "buyer",
+    roles: ["buyer"],
+    hasShop: false,
+    shopCity: "Ciwaringin, Cirebon",
+    shopTier: "Reguler",
+    createdAt: new Date(Date.now() - 9 * 86400000).toISOString(),
+  },
+  {
+    _id: "610000000000000000000016",
+    name: "Yoga Mahendra",
+    email: "yoga@pasar.id",
+    password: demoPasswordHash,
+    isAdmin: false,
+    role: "buyer",
+    roles: ["buyer"],
+    hasShop: false,
+    shopCity: "Gegesik, Cirebon",
+    shopTier: "Reguler",
+    createdAt: new Date(Date.now() - 6 * 86400000).toISOString(),
+  },
+];
+
+export const mockUsers: MockUser[] = [...baseUsers, ...extraRoleUsers];
 
 const sampleReviewTemplates = [
   {
@@ -103,7 +289,7 @@ const sampleReviewTemplates = [
     name: "Rina Kurniawan",
     rating: 4.5,
     comment:
-      "Bahannya nyaman dipakai dan jahitan rapi. Pasti langganan lagi di toko ini.",
+      "Bahannya nyaman dipakai dan rapi. Pasti langganan lagi di kios ini.",
   },
   {
     name: "Putri Wulandari",
@@ -113,7 +299,9 @@ const sampleReviewTemplates = [
   },
 ];
 
-export const mockProducts: MockProduct[] = seedProducts.map((p, idx) => {
+const demoShops = buildDemoShops();
+
+const baseProducts: MockProduct[] = seedProducts.map((p, idx) => {
   const reviewCount = Math.max(1, p.numReviews || 2);
   const seededReviews: MockReview[] = Array.from(
     { length: Math.min(reviewCount, sampleReviewTemplates.length) },
@@ -122,10 +310,7 @@ export const mockProducts: MockProduct[] = seedProducts.map((p, idx) => {
         sampleReviewTemplates[(idx + rIdx) % sampleReviewTemplates.length];
       const reviewer = mockUsers[(idx + rIdx + 3) % mockUsers.length];
       return {
-        _id: `63000000000000000000${String(idx * 10 + rIdx + 1).padStart(
-          4,
-          "0"
-        )}`,
+        _id: `63000000000000000000${String(idx * 10 + rIdx + 1).padStart(4, "0")}`,
         user: reviewer._id,
         name: tpl.name,
         rating: tpl.rating,
@@ -144,6 +329,15 @@ export const mockProducts: MockProduct[] = seedProducts.map((p, idx) => {
     }
   }
 
+  const lowerCat = String(p.category || "").toLowerCase();
+  const isFootwear = lowerCat.includes("sepatu") || p.name.toLowerCase().includes("sepatu");
+  const isFashion = lowerCat.includes("fashion") || lowerCat.includes("batik");
+  const defaultSizes = isFootwear
+    ? ["38", "39", "40", "41", "42", "43"]
+    : isFashion
+    ? ["S", "M", "L", "XL"]
+    : undefined;
+
   return {
     _id: `60000000000000000000${String(idx + 1).padStart(4, "0")}`,
     user: mockUsers[0]._id,
@@ -151,9 +345,20 @@ export const mockProducts: MockProduct[] = seedProducts.map((p, idx) => {
     image: p.image,
     brand: p.brand,
     category: p.category,
+    categorySlug: lowerCat.includes("kuliner")
+      ? "jajanan-kuliner"
+      : lowerCat.includes("elektronik")
+      ? "kebutuhan-rumah"
+      : "jasa",
     type: p.type,
+    unit: isFootwear ? "pasang" : "pcs",
+    sizes: defaultSizes,
+    shopId: `shop-${String((idx % 4) + 1).padStart(2, "0")}`,
     description: p.description,
-    specs: cleanSpecs,
+    specs: {
+      ...cleanSpecs,
+      ...(defaultSizes ? { Ukuran: defaultSizes.join(", ") } : {}),
+    },
     rating: p.rating,
     reviews: seededReviews,
     numReviews: seededReviews.length,
@@ -172,106 +377,249 @@ export const mockProducts: MockProduct[] = seedProducts.map((p, idx) => {
   };
 });
 
-export const mockOrders: MockOrder[] = [
-  {
-    _id: "640000000000000000000001",
-    user: mockUsers[3]._id,
-    orderItems: [
-      {
-        id: mockProducts[5]._id,
-        name: mockProducts[5].name,
-        image: mockProducts[5].image,
-        price: mockProducts[5].price,
-        qty: 1,
-        count: mockProducts[5].count,
+let extraIdx = 18;
+const ecosystemProducts: MockProduct[] = [];
+for (const group of EXTRA_ECOSYSTEM_ITEMS) {
+  const cat = CORE_CATEGORIES.find((c) => c.slug === group.catSlug);
+  const catName = cat ? cat.name : group.catSlug;
+  for (const item of group.items) {
+    extraIdx += 1;
+    const shop = demoShops[item.shopIdx] || demoShops[0];
+    const tpl = sampleReviewTemplates[extraIdx % sampleReviewTemplates.length];
+    const ownerId =
+      item.shopIdx === 4 ? "610000000000000000000009" : mockUsers[0]._id;
+    ecosystemProducts.push({
+      _id: `60000000000000000000${String(extraIdx).padStart(4, "0")}`,
+      user: ownerId,
+      name: item.name,
+      image: item.image,
+      brand: item.brand,
+      category: catName,
+      categorySlug: group.catSlug,
+      type: catName,
+      unit: item.unit,
+      sizes: item.sizes,
+      shopId: shop._id,
+      description: `${item.name} kualitas pilihan dari ${shop.name} (${shop.blockLocation}, Pasar Arjawinangun). Satuan: ${item.unit}. Siap antar kurir lokal atau ambil langsung di kios.`,
+      specs: {
+        Kategori: catName,
+        Satuan: item.unit,
+        Lokasi: shop.blockLocation,
+        Toko: shop.name,
       },
-      {
-        id: mockProducts[10]._id,
-        name: mockProducts[10].name,
-        image: mockProducts[10].image,
-        price: mockProducts[10].price,
-        qty: 1,
-        count: mockProducts[10].count,
-      },
-    ],
-    totalItems: 2,
-    shippingAddress: {
-      address: "Jl. Pahlawan No. 18, Tegalgubug",
-      city: "Arjawinangun, Kab. Cirebon",
-      pincode: "45162",
-      state: "Jawa Barat",
-    },
-    paymentMethod: "ShopeePay / QRIS",
-    itemsPrice: mockProducts[5].price + mockProducts[10].price,
-    taxPrice: 0,
-    shippingPrice: 0,
-    totalPrice: mockProducts[5].price + mockProducts[10].price,
-    isPaid: true,
-    paidOn: new Date(Date.now() - 86400000 * 2),
-    isDelivered: true,
-    deliveredOn: new Date(Date.now() - 86400000),
-    createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-  },
-  {
-    _id: "640000000000000000000002",
-    user: mockUsers[0]._id,
-    orderItems: [
-      {
-        id: mockProducts[0]._id,
-        name: mockProducts[0].name,
-        image: mockProducts[0].image,
-        price: mockProducts[0].price,
-        qty: 1,
-        count: mockProducts[0].count,
-      },
-    ],
-    totalItems: 1,
-    shippingAddress: {
-      address: "Kompleks Pasar Baru Blok A No. 5",
-      city: "Arjawinangun, Kab. Cirebon",
-      pincode: "45162",
-      state: "Jawa Barat",
-    },
-    paymentMethod: "COD (Bayar di Tempat)",
-    itemsPrice: mockProducts[0].price,
-    taxPrice: 0,
-    shippingPrice: 0,
-    totalPrice: mockProducts[0].price,
-    isPaid: false,
-    isDelivered: false,
-    createdAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-  },
-  {
-    _id: "640000000000000000000003",
-    user: mockUsers[4]._id,
-    orderItems: [
-      {
-        id: mockProducts[14]._id,
-        name: mockProducts[14].name,
-        image: mockProducts[14].image,
-        price: mockProducts[14].price,
-        qty: 2,
-        count: mockProducts[14].count,
-      },
-    ],
-    totalItems: 2,
-    shippingAddress: {
-      address: "Jl. Raya Jungjang No. 42",
-      city: "Arjawinangun, Kab. Cirebon",
-      pincode: "45162",
-      state: "Jawa Barat",
-    },
-    paymentMethod: "Transfer Bank / VA",
-    itemsPrice: mockProducts[14].price * 2,
-    taxPrice: 0,
-    shippingPrice: 0,
-    totalPrice: mockProducts[14].price * 2,
-    isPaid: true,
-    paidOn: new Date(Date.now() - 86400000),
-    isDelivered: false,
-    createdAt: new Date(Date.now() - 86400000).toISOString(),
-  },
+      rating: Number((4.6 + (extraIdx % 5) * 0.1).toFixed(1)),
+      reviews: [
+        {
+          _id: `63000000000000000000${String(extraIdx).padStart(4, "0")}`,
+          user: mockUsers[(extraIdx % 5) + 3]._id,
+          name: tpl.name,
+          rating: 5,
+          comment: `${item.name} bagus dan cepat sampai dari ${shop.name}.`,
+          createdAt: new Date(Date.now() - (extraIdx % 10) * 86400000).toISOString(),
+        },
+      ],
+      numReviews: 1,
+      price: item.price,
+      count: item.stock,
+      soldCount: 15 + ((extraIdx * 17) % 340),
+      shopName: shop.name,
+      shopTier: shop.tier,
+      chatResponseRate: shop.chatResponseRate,
+      chatResponseMinutes: 4 + (extraIdx % 10),
+      isPromoted: extraIdx % 9 === 0,
+      impressions: 120 + (extraIdx % 40) * 15,
+      clicks: 15 + (extraIdx % 25) * 3,
+      ordersCount: 5 + (extraIdx % 30),
+      createdAt: new Date(Date.now() - extraIdx * 3600000 * 6).toISOString(),
+    });
+  }
+}
+
+export const mockProducts: MockProduct[] = [...baseProducts, ...ecosystemProducts];
+
+// Seed a few active Flash Sale products (must have soldCount > 100 and lowered price)
+function seedDefaultFlashSales() {
+  const activeAlready = mockProducts.some((p) => p.flashSaleActive);
+  if (activeAlready) return;
+  let seeded = 0;
+  for (const p of mockProducts) {
+    if (p.soldCount > 100 && !p.flashSaleActive && seeded < 6) {
+      const pct = [20, 25, 30, 15, 35, 20][seeded % 6];
+      const base = p.price;
+      const lowered = Math.max(1000, Math.round((base * (100 - pct)) / 10000) * 100);
+      if (lowered < base) {
+        p.originalPrice = base;
+        p.price = lowered;
+        p.flashSaleActive = true;
+        p.flashSaleDiscountPercent = Math.round(((base - lowered) / base) * 100);
+        p.flashSaleOffered = true;
+        p.isPromoted = true;
+        seeded += 1;
+      }
+    }
+  }
+}
+seedDefaultFlashSales();
+
+function buildSellerSubOrders(items: any[], shippingFee: number): SellerSubOrder[] {
+  const byShop = new Map<string, { shopId: string; shopName: string; items: any[] }>();
+  for (const it of items) {
+    const shopName = it.shopName || "Toko Pasar Arjawinangun";
+    const shopId = it.shopId || "shop-01";
+    let cur = byShop.get(shopId);
+    if (!cur) {
+      cur = { shopId, shopName, items: [] };
+      byShop.set(shopId, cur);
+    }
+    cur.items.push(it);
+  }
+  const list = Array.from(byShop.values());
+  const perShopShip = list.length > 0 ? Math.round(shippingFee / list.length) : 0;
+  return list.map((g, i) => ({
+    id: `sub-${Date.now()}-${i + 1}`,
+    shopId: g.shopId,
+    shopName: g.shopName,
+    items: g.items,
+    subtotal: g.items.reduce((s, it) => s + Number(it.price || 0) * Number(it.qty || 1), 0),
+    shippingFee: perShopShip,
+    status: "diproses",
+  }));
+}
+
+const buyerIds = mockUsers.filter((u) => !u.isAdmin).map((u) => u._id);
+const shippingModes: Array<"instant" | "scheduled" | "combined" | "heavy" | "pickup"> = [
+  "instant",
+  "scheduled",
+  "combined",
+  "pickup",
+  "heavy",
 ];
+const COD_PAYMENT_METHOD = "COD (Bayar di Tempat)";
+
+export const mockOrders: MockOrder[] = Array.from({ length: 20 }, (_, i) => {
+  const p1 = mockProducts[(i * 4) % mockProducts.length];
+  const p2 = mockProducts[(i * 5 + 19) % mockProducts.length];
+  const items =
+    i % 2 === 0
+      ? [
+          { id: p1._id, name: p1.name, image: p1.image, price: p1.price, qty: 1, count: p1.count, shopId: p1.shopId, shopName: p1.shopName, unit: p1.unit },
+          { id: p2._id, name: p2.name, image: p2.image, price: p2.price, qty: 1, count: p2.count, shopId: p2.shopId, shopName: p2.shopName, unit: p2.unit },
+        ]
+      : [
+          { id: p1._id, name: p1.name, image: p1.image, price: p1.price, qty: 2, count: p1.count, shopId: p1.shopId, shopName: p1.shopName, unit: p1.unit },
+        ];
+  const itemsPrice = items.reduce((s, it) => s + it.price * it.qty, 0);
+  const mode = shippingModes[i % shippingModes.length];
+  const shipFee =
+    mode === "pickup" ? 0 : mode === "instant" ? 12000 : mode === "heavy" ? 25000 : 8000;
+  const isDelivered = i < 10;
+  const isPaid = i < 14;
+  return {
+    _id: `64000000000000000000${String(i + 1).padStart(4, "0")}`,
+    user: buyerIds[i % buyerIds.length] || mockUsers[3]._id,
+    orderItems: items,
+    sellerOrders: buildSellerSubOrders(items, shipFee).map((so) => ({
+      ...so,
+      id: `sub-64${String(i + 1).padStart(3, "0")}-${so.shopId}`,
+      status: isDelivered ? "selesai" : isPaid ? "dikirim" : "menunggu",
+    })),
+    totalItems: items.reduce((s, it) => s + it.qty, 0),
+    shippingAddress: {
+      address: `Jl. Pahlawan No. ${10 + i}, Blok ${["A", "B", "C"][i % 3]}`,
+      city: i % 3 === 0 ? "Tegalgubug, Arjawinangun" : "Arjawinangun, Kab. Cirebon",
+      pincode: "45162",
+      state: "Jawa Barat",
+    },
+    shippingMode: mode,
+    paymentMethod: COD_PAYMENT_METHOD,
+    itemsPrice,
+    taxPrice: 0,
+    shippingPrice: shipFee,
+    totalPrice: itemsPrice + shipFee,
+    isPaid,
+    paidOn: isPaid ? new Date(Date.now() - (20 - i) * 3600000 * 5).toISOString() : undefined,
+    isDelivered,
+    deliveredOn: isDelivered ? new Date(Date.now() - (10 - i) * 3600000 * 4).toISOString() : undefined,
+    createdAt: new Date(Date.now() - (21 - i) * 3600000 * 6).toISOString(),
+  };
+});
+
+const STORE_DIR = path.resolve(__dirname, "../../.data");
+const STORE_FILE = path.join(STORE_DIR, "store.json");
+
+function hydrateStoreFromDisk() {
+  try {
+    if (!fs.existsSync(STORE_FILE)) return;
+    const raw = fs.readFileSync(STORE_FILE, "utf8");
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+
+    // Upgrade old store files automatically when expanding to 100 products / role demo accounts
+    const hasExpandedProducts =
+      Array.isArray(parsed.products) && parsed.products.length >= 100;
+    const hasDemoRoles =
+      Array.isArray(parsed.users) &&
+      parsed.users.some((u: MockUser) => u.email === "kurir@pasar.id");
+
+    if (hasDemoRoles && Array.isArray(parsed.users) && parsed.users.length > 0) {
+      mockUsers.splice(0, mockUsers.length, ...parsed.users);
+    } else if (Array.isArray(parsed.users)) {
+      const existingEmails = new Set(mockUsers.map((u) => u.email.toLowerCase()));
+      for (const oldUser of parsed.users as MockUser[]) {
+        if (oldUser.email && !existingEmails.has(oldUser.email.toLowerCase())) {
+          mockUsers.push({
+            ...oldUser,
+            role: oldUser.role || (oldUser.isAdmin ? "admin" : oldUser.hasShop ? "seller" : "buyer"),
+            roles: oldUser.roles || (oldUser.isAdmin ? ["buyer", "seller", "admin"] : oldUser.hasShop ? ["buyer", "seller"] : ["buyer"]),
+          });
+        }
+      }
+    }
+
+    if (hasExpandedProducts) {
+      mockProducts.splice(0, mockProducts.length, ...parsed.products);
+      seedDefaultFlashSales();
+    }
+    if (Array.isArray(parsed.orders) && parsed.orders.length >= 20) {
+      mockOrders.splice(
+        0,
+        mockOrders.length,
+        ...parsed.orders.map((o: MockOrder) => ({
+          ...o,
+          paymentMethod: COD_PAYMENT_METHOD,
+        }))
+      );
+    }
+  } catch (err: any) {
+    console.warn("[Local Store] Failed to hydrate disk store:", err?.message);
+  }
+}
+
+export function persistStoreToDisk(): void {
+  try {
+    if (!fs.existsSync(STORE_DIR)) {
+      fs.mkdirSync(STORE_DIR, { recursive: true });
+    }
+    fs.writeFileSync(
+      STORE_FILE,
+      JSON.stringify(
+        {
+          users: mockUsers,
+          products: mockProducts,
+          orders: mockOrders,
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+  } catch (err: any) {
+    console.warn("[Local Store] Failed to persist disk store:", err?.message);
+  }
+}
+
+hydrateStoreFromDisk();
+persistStoreToDisk();
 
 export const matchMockPassword = async (entered: string, hashed: string) => {
   return compare(entered, hashed);

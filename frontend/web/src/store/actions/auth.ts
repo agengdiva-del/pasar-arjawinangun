@@ -53,3 +53,8 @@ export const registerAuthError = createAction(
 );
 
 export const clearAuthError = createAction(AuthActionTypes.CLEAR_AUTH_ERROR);
+
+export const updateAuthShop = createAction(
+  AuthActionTypes.UPDATE_AUTH_SHOP,
+  (data: any) => ({ payload: data })
+);

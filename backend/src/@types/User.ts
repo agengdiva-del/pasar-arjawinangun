@@ -1,9 +1,13 @@
-import { Document } from "mongoose";
-
-export interface IUser extends Document {
+export interface IUser {
+  _id: string;
   name: string;
   email: string;
   password: string;
   isAdmin?: boolean;
-  matchPassword: (password: string) => string;
+  hasShop?: boolean;
+  shopName?: string;
+  shopDescription?: string;
+  shopCity?: string;
+  shopTier?: "Mall" | "Star+" | "Star" | "Reguler";
+  shopCreatedAt?: Date | string;
 }

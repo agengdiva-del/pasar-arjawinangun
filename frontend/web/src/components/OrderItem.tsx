@@ -53,7 +53,7 @@ export const OrderItem: FC<Props> = ({
             style={{
               fontSize: 16,
               fontWeight: 700,
-              color: "#ee4d2d",
+              color: "#e91e63",
               margin: "6px 0 12px",
             }}
           >

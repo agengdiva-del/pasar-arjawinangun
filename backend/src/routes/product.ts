@@ -2,6 +2,7 @@ import { Router } from "express";
 import asyncHandler from "express-async-handler";
 import {
   getAllPoducts,
+  getMyProducts,
   getProductById,
   postProduct,
   putProduct,
@@ -9,8 +10,9 @@ import {
   postReview,
   searchProduct,
   trackProductClick,
+  updateProductFlashSale,
 } from "../controllers/product";
-import { protect, admin } from "../middleware/auth";
+import { protect } from "../middleware/auth";
 
 export const router: Router = Router();
 
@@ -18,6 +20,11 @@ export const router: Router = Router();
 // @route    GET /api/products
 // @access   Public
 router.get("/", asyncHandler(getAllPoducts));
+
+// @desc     Fetch products owned by current authenticated seller
+// @route    GET /api/products/mine
+// @access   Private
+router.get("/mine", asyncHandler(protect), asyncHandler(getMyProducts));
 
 // @desc     Search Products
 // @route    GET /api/products/search
@@ -34,34 +41,28 @@ router.post("/:id/click", asyncHandler(trackProductClick));
 // @access   Public
 router.get("/:id", asyncHandler(getProductById));
 
-// @desc     Create a Product
+// @desc     Create a Product (Seller with open shop or Admin)
 // @route    POST /api/products
-// @access   Private/Admin
-router.post(
-  "/",
-  asyncHandler(protect),
-  asyncHandler(admin),
-  asyncHandler(postProduct)
-);
+// @access   Private/Seller
+router.post("/", asyncHandler(protect), asyncHandler(postProduct));
 
-// @desc     Update a Product
-// @route    POST /api/products/:id
-// @access   Private/Admin
-router.put(
-  "/:id",
-  asyncHandler(protect),
-  asyncHandler(admin),
-  asyncHandler(putProduct)
-);
+// @desc     Update a Product (Owner Seller or Admin)
+// @route    PUT /api/products/:id
+// @access   Private/Seller
+router.put("/:id", asyncHandler(protect), asyncHandler(putProduct));
 
-// @desc     Delete a Product
+// @desc     Delete a Product (Owner Seller or Admin)
 // @route    DELETE /api/products/:id
-// @access   Private/Admin
-router.delete(
-  "/:id",
+// @access   Private/Seller
+router.delete("/:id", asyncHandler(protect), asyncHandler(deleteProduct));
+
+// @desc     Activate / Deactivate Flash Sale (>100 sold & lowered price)
+// @route    PUT /api/products/:id/flash-sale
+// @access   Private/Seller
+router.put(
+  "/:id/flash-sale",
   asyncHandler(protect),
-  asyncHandler(admin),
-  asyncHandler(deleteProduct)
+  asyncHandler(updateProductFlashSale)
 );
 
 // @desc     Add a Product Review

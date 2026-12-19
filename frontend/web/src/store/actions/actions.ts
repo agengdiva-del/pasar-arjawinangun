@@ -26,6 +26,7 @@ import {
   registerAuthSuccess,
   registerAuthError,
   clearAuthError,
+  updateAuthShop,
 } from "./auth";
 import {
   getUserProfileRequest,
@@ -112,6 +113,7 @@ export {
   registerAuthSuccess,
   registerAuthError,
   clearAuthError,
+  updateAuthShop,
   getUserProfileRequest,
   getUserProfileSuccess,
   getUserProfileError,

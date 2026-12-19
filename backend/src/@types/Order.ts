@@ -1,34 +1,33 @@
-import { Document, Schema } from "mongoose";
-
-interface IOrderItem extends Document {
+export interface IOrderItem {
   name: string;
-  quantity: number;
+  quantity?: number;
+  qty?: number;
   image: string;
   price: number;
-  product: Schema.Types.ObjectId;
+  id?: string;
+  product?: string;
 }
 
-export interface IOrder extends Document {
-  user: Schema.Types.ObjectId;
-  orderItems: [IOrderItem];
+export interface IOrder {
+  _id?: string;
+  user: string | { _id: string; id?: string; name?: string; email?: string };
+  orderItems: IOrderItem[];
+  totalItems?: number;
   shippingAddress: {
     address: string;
     city: string;
-    zipCode: string;
+    zipCode?: string;
+    pincode?: string;
     state: string;
   };
   paymentMethod: string;
-  paymentResult: {
-    id: string;
-    status: string;
-    update_time: string;
-    email_address: string;
-  };
+  itemsPrice?: number;
   taxPrice: number;
   shippingPrice: number;
   totalPrice: number;
   isPaid: boolean;
-  paidOn: Date;
+  paidOn?: Date | string;
   isDelivered: boolean;
-  deliveredOn: Date;
+  deliveredOn?: Date | string;
+  createdAt?: string;
 }

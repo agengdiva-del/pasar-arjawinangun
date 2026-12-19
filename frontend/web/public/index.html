@@ -2,9 +2,125 @@
 <html lang="id">
   <head>
     <meta charset="utf-8" />
+    <script>
+      (function () {
+        function isExtensionOrigin(value) {
+          return (
+            typeof value === "string" &&
+            /^(chrome|moz|safari|edge)-extension:\/\//i.test(value)
+          );
+        }
+        function isExtensionError(filename, stack, message) {
+          if (isExtensionOrigin(filename)) {
+            return true;
+          }
+          if (
+            typeof stack === "string" &&
+            /(chrome|moz|safari|edge)-extension:\/\//i.test(stack) &&
+            stack.indexOf(window.location.origin) === -1
+          ) {
+            return true;
+          }
+          if (
+            typeof message === "string" &&
+            message.indexOf(
+              "Cannot set property fetch of #<Window> which has only a getter"
+            ) !== -1 &&
+            (!filename || isExtensionOrigin(filename))
+          ) {
+            return true;
+          }
+          return false;
+        }
+        // Prevent Ant Design v4 rc-resize-observer synchronous layout loops
+        if (typeof window.ResizeObserver === "function") {
+          var NativeResizeObserver = window.ResizeObserver;
+          var PatchedResizeObserver = function (callback) {
+            var rafId = null;
+            var disconnected = false;
+            var pendingEntries = [];
+            var observer = new NativeResizeObserver(function (entries, obs) {
+              if (disconnected) return;
+              for (var i = 0; i < entries.length; i++) {
+                var entry = entries[i];
+                var replaced = false;
+                for (var j = 0; j < pendingEntries.length; j++) {
+                  if (pendingEntries[j].target === entry.target) {
+                    pendingEntries[j] = entry;
+                    replaced = true;
+                    break;
+                  }
+                }
+                if (!replaced) {
+                  pendingEntries.push(entry);
+                }
+              }
+              if (rafId !== null) return;
+              rafId = window.requestAnimationFrame(function () {
+                rafId = null;
+                if (disconnected || pendingEntries.length === 0) return;
+                var batch = pendingEntries;
+                pendingEntries = [];
+                callback(batch, obs);
+              });
+            });
+            var nativeDisconnect = observer.disconnect.bind(observer);
+            observer.disconnect = function () {
+              disconnected = true;
+              pendingEntries = [];
+              if (rafId !== null) {
+                window.cancelAnimationFrame(rafId);
+                rafId = null;
+              }
+              nativeDisconnect();
+            };
+            return observer;
+          };
+          PatchedResizeObserver.prototype = NativeResizeObserver.prototype;
+          window.ResizeObserver = PatchedResizeObserver;
+        }
+        function isResizeObserverLoopError(message) {
+          return (
+            typeof message === "string" &&
+            (message.indexOf(
+              "ResizeObserver loop completed with undelivered notifications"
+            ) !== -1 ||
+              message.indexOf("ResizeObserver loop limit exceeded") !== -1)
+          );
+        }
+        window.addEventListener(
+          "error",
+          function (event) {
+            var stack = event && event.error && event.error.stack;
+            var msg = event && event.message;
+            var file = event && event.filename;
+            if (isExtensionError(file, stack, msg) || isResizeObserverLoopError(msg)) {
+              event.stopImmediatePropagation();
+              event.preventDefault();
+            }
+          },
+          true
+        );
+        window.addEventListener(
+          "unhandledrejection",
+          function (event) {
+            var reason = event && event.reason;
+            var stack = reason && reason.stack;
+            var msg = reason && reason.message;
+            if (isExtensionError("", stack, msg)) {
+              event.stopImmediatePropagation();
+              event.preventDefault();
+            }
+          },
+          true
+        );
+      })();
+    </script>
     <link rel="icon" href="%PUBLIC_URL%/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="192x192" href="%PUBLIC_URL%/icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="%PUBLIC_URL%/icons/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#ee4d2d" />
+    <meta name="theme-color" content="#e91e63" />
     <meta
       name="description"
       content="Pasar Arjawinangun - Marketplace belanja online terlengkap untuk fashion batik, sepatu, kuliner khas Cirebon, dan kebutuhan harian."

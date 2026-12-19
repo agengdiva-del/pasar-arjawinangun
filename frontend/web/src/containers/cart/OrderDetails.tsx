@@ -1,24 +1,28 @@
 // React
-import { FC, useEffect } from "react";
+import { FC, useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
 import { useHistory, useParams } from "react-router-dom";
 
 // UI Library
 import {
-  Card,
   Button,
-  PageHeader,
+  Card,
+  Col,
   Descriptions,
   Divider,
-  Row,
-  Col,
-  Tag,
   Empty,
+  Input,
+  Modal,
+  PageHeader,
+  Row,
+  Tag,
   message,
 } from "antd";
 import {
   ArrowLeftOutlined,
   CheckOutlined,
+  ExclamationCircleOutlined,
+  ShopOutlined,
   ShoppingCartOutlined,
 } from "@ant-design/icons";
 
@@ -36,6 +40,9 @@ import { Loading } from "../../components/Loading";
 
 // Custom Hooks
 import { useAuth, useAdmin, useOrder } from "../../hooks";
+import { createDisputeApi } from "../../services/api";
+import { formatRupiah } from "../../utils/format";
+import { getCustomError } from "../../utils/api-helper";
 
 // Custom Types
 import { Order, PriceSummary, Profile } from "../../store/@types";
@@ -56,6 +63,10 @@ export const OrderDetails: FC = () => {
   const { authState } = useAuth();
   const { adminState } = useAdmin();
   const { orderState } = useOrder();
+
+  const [disputeOpen, setDisputeOpen] = useState(false);
+  const [disputeReason, setDisputeReason] = useState("");
+  const [submittingDispute, setSubmittingDispute] = useState(false);
 
   useEffect(() => {
     if (!authState.auth?._id) {
@@ -81,6 +92,24 @@ export const OrderDetails: FC = () => {
       dispatch(orderRequest(id));
     }
   }, [dispatch, id, messages.message]);
+
+  const submitDispute = async () => {
+    if (disputeReason.trim().length < 8) {
+      message.warning("Jelaskan keluhan minimal 8 karakter.");
+      return;
+    }
+    setSubmittingDispute(true);
+    try {
+      await createDisputeApi({ orderId: id, reason: disputeReason.trim() });
+      message.success("Laporan kendala terkirim ke Admin Pasar.");
+      setDisputeOpen(false);
+      setDisputeReason("");
+    } catch (err: any) {
+      message.error(getCustomError(err).message);
+    } finally {
+      setSubmittingDispute(false);
+    }
+  };
 
   const EmptyOrder = () => (
     <div className="page-shell">
@@ -129,7 +158,7 @@ export const OrderDetails: FC = () => {
                 Terkirim
               </Tag>
             ) : (
-              <Tag color="orange" key="pending">
+              <Tag color="magenta" key="pending">
                 Sedang Diproses
               </Tag>
             ),
@@ -147,6 +176,13 @@ export const OrderDetails: FC = () => {
                   </Button>,
                 ]
               : [
+                  <Button
+                    key="dsp"
+                    danger
+                    onClick={() => setDisputeOpen(true)}
+                  >
+                    <ExclamationCircleOutlined /> Laporkan Kendala
+                  </Button>,
                   <Button key="2" onClick={() => history.push("/search")}>
                     <ShoppingCartOutlined /> Belanja Lagi
                   </Button>,
@@ -167,7 +203,7 @@ export const OrderDetails: FC = () => {
                 </Descriptions.Item>
               </Descriptions>
 
-              <Divider orientation="left">Alamat Pengiriman</Divider>
+              <Divider orientation="left">Pengiriman &amp; Pembayaran</Divider>
               <Descriptions size="small" column={2}>
                 <Descriptions.Item label="Alamat">
                   {order.shippingAddress.address}
@@ -175,29 +211,61 @@ export const OrderDetails: FC = () => {
                 <Descriptions.Item label="Kota / Kec.">
                   {order.shippingAddress.city}
                 </Descriptions.Item>
-                <Descriptions.Item label="Provinsi">
-                  {order.shippingAddress.state}
+                <Descriptions.Item label="Mode Kurir">
+                  {order.shippingMode || "scheduled"}
                 </Descriptions.Item>
-                <Descriptions.Item label="Kode Pos">
-                  {order.shippingAddress.pincode}
+                <Descriptions.Item label="Sistem Pembayaran">
+                  <Tag color="magenta">COD (Bayar di Tempat)</Tag>
                 </Descriptions.Item>
+                {Number(order.pointsUsed || 0) > 0 && (
+                  <Descriptions.Item label="Poin Digunakan">
+                    <Tag color="green">
+                      {order.pointsUsed} Poin (-{formatRupiah(order.pointsDiscount || 0)})
+                    </Tag>
+                  </Descriptions.Item>
+                )}
+                {order.voucherCode && (
+                  <Descriptions.Item label="Voucher">
+                    <Tag color="magenta">
+                      {order.voucherCode} (-{formatRupiah(order.discountAmount || 0)})
+                    </Tag>
+                  </Descriptions.Item>
+                )}
               </Descriptions>
 
-              <Divider orientation="left">Pembayaran</Divider>
-              <Descriptions size="small" column={2}>
-                <Descriptions.Item label="Metode">
-                  {order.paymentMethod}
-                </Descriptions.Item>
-                <Descriptions.Item label="Status">
-                  {order.isPaid ? "Lunas" : "Menunggu Pembayaran"}
-                </Descriptions.Item>
-              </Descriptions>
+              {Array.isArray(order.sellerOrders) && order.sellerOrders.length > 0 && (
+                <>
+                  <Divider orientation="left">
+                    Rincian Subpesanan per Toko ({order.sellerOrders.length})
+                  </Divider>
+                  {order.sellerOrders.map((sub) => (
+                    <div key={sub.id} className="cart-shop-group" style={{ marginBottom: 12 }}>
+                      <div className="cart-shop-header">
+                        <span>
+                          <ShopOutlined style={{ color: "#e91e63", marginRight: 6 }} />
+                          <strong>{sub.shopName}</strong>
+                        </span>
+                        <Tag color="magenta">
+                          {sub.status} · {formatRupiah(sub.subtotal)}
+                        </Tag>
+                      </div>
+                      {sub.items.map((it) => (
+                        <OrderItem item={it} key={`${sub.id}-${it.id}`} />
+                      ))}
+                    </div>
+                  ))}
+                </>
+              )}
 
-              <Divider orientation="left">Daftar Produk</Divider>
-              {(Array.isArray(order.orderItems) ? order.orderItems : []).map(
-                (item) => (
-                  <OrderItem item={item} key={item.id} />
-                )
+              {(!order.sellerOrders || order.sellerOrders.length === 0) && (
+                <>
+                  <Divider orientation="left">Daftar Produk</Divider>
+                  {(Array.isArray(order.orderItems) ? order.orderItems : []).map(
+                    (item) => (
+                      <OrderItem item={item} key={item.id} />
+                    )
+                  )}
+                </>
               )}
             </Card>
           </Col>
@@ -206,6 +274,23 @@ export const OrderDetails: FC = () => {
           </Col>
         </Row>
       </div>
+
+      <Modal
+        title="Laporkan Kendala / Sengketa Pesanan"
+        visible={disputeOpen}
+        onCancel={() => setDisputeOpen(false)}
+        onOk={submitDispute}
+        confirmLoading={submittingDispute}
+        okText="Kirim Laporan"
+        cancelText="Batal"
+      >
+        <Input.TextArea
+          rows={4}
+          placeholder="Jelaskan masalah pada pesanan (misal: paket terlambat, salah ukuran, atau barang rusak)..."
+          value={disputeReason}
+          onChange={(e) => setDisputeReason(e.target.value)}
+        />
+      </Modal>
     </div>
   );
 
@@ -221,6 +306,9 @@ export const OrderDetails: FC = () => {
       itemsPrice: order.itemsPrice,
       shippingPrice: order.shippingPrice,
       taxPrice: order.taxPrice,
+      discountAmount: order.discountAmount,
+      pointsUsed: order.pointsUsed,
+      pointsDiscount: order.pointsDiscount,
       totalPrice: order.totalPrice,
     };
     return <OrderDetailView order={order} price={price} user={order.user!} />;

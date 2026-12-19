@@ -53,6 +53,24 @@ export const CartSummary: FC<Props> = ({ totalItems, price }: Props) => {
               : formatRupiah(price ? price.shippingPrice : 0)}
           </span>
         </div>
+        {price && Number(price.discountAmount || 0) > 0 && (
+          <div style={{ display: "flex", justifyContent: "space-between" }}>
+            <span style={{ color: "#666666" }}>Potongan Voucher</span>
+            <span className="tabular-nums" style={{ color: "#26aa99", fontWeight: 600 }}>
+              -{formatRupiah(price.discountAmount || 0)}
+            </span>
+          </div>
+        )}
+        {price && Number(price.pointsDiscount || 0) > 0 && (
+          <div style={{ display: "flex", justifyContent: "space-between" }}>
+            <span style={{ color: "#666666" }}>
+              Tukar Poin ({price.pointsUsed || 0} poin)
+            </span>
+            <span className="tabular-nums" style={{ color: "#26aa99", fontWeight: 600 }}>
+              -{formatRupiah(price.pointsDiscount || 0)}
+            </span>
+          </div>
+        )}
         <div
           style={{
             borderTop: "1px solid #f0f0f0",
@@ -63,10 +81,10 @@ export const CartSummary: FC<Props> = ({ totalItems, price }: Props) => {
             alignItems: "center",
           }}
         >
-          <span style={{ fontWeight: 700, fontSize: 15 }}>Total Pembayaran</span>
+          <span style={{ fontWeight: 700, fontSize: 15 }}>Total Bayar COD</span>
           <span
             className="tabular-nums"
-            style={{ fontWeight: 800, fontSize: 20, color: "#ee4d2d" }}
+            style={{ fontWeight: 800, fontSize: 20, color: "#e91e63" }}
           >
             {formatRupiah(price ? price.totalPrice : 0)}
           </span>

@@ -174,7 +174,8 @@ function computeKeywordRelevance(product: any, rawQuery: string): number {
 
 function computeConversionMetrics(
   product: any,
-  rawQuery: string
+  rawQuery: string,
+  externalKeywordStats?: Map<string, KeywordTelemetry>
 ): { conversionScore: number; ctr: number; cvr: number } {
   const impressions = Math.max(1, Number(product.impressions || 100));
   const clicks = Math.max(0, Number(product.clicks || 10));
@@ -186,7 +187,9 @@ function computeConversionMetrics(
 
   const key = normalizeText(rawQuery);
   const id = String(product._id || "");
-  const kwStats = key ? keywordTelemetry.get(key)?.get(id) : undefined;
+  const kwStats =
+    (externalKeywordStats && externalKeywordStats.get(id)) ||
+    (key ? keywordTelemetry.get(key)?.get(id) : undefined);
 
   let effectiveCtr = globalCtr;
   let effectiveCvr = globalCvr;
@@ -260,7 +263,8 @@ function computeShopAndProductPerformance(product: any): number {
 
 export function rankProducts<T extends Record<string, any>>(
   items: T[],
-  rawKeyword = ""
+  rawKeyword = "",
+  externalKeywordStats?: Map<string, KeywordTelemetry>
 ): (T & { searchRank: SearchRankBreakdown })[] {
   const query = normalizeText(rawKeyword);
   const hasKeyword = query.length > 0;
@@ -276,7 +280,11 @@ export function rankProducts<T extends Record<string, any>>(
       continue;
     }
 
-    const { conversionScore, ctr, cvr } = computeConversionMetrics(item, query);
+    const { conversionScore, ctr, cvr } = computeConversionMetrics(
+      item,
+      query,
+      externalKeywordStats
+    );
     const performanceScore = computeShopAndProductPerformance(item);
 
     const totalScore = hasKeyword

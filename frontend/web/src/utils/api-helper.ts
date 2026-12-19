@@ -114,15 +114,19 @@ export const clearFromLocalStorage = async (key: string) => {
 };
 
 async function getRequestConfig(apiConfig?: any) {
-  let config = Object.assign({}, requestConfig);
+  const config = {
+    ...requestConfig,
+    ...(apiConfig || {}),
+    headers: {
+      ...(requestConfig.headers || {}),
+      ...(apiConfig?.headers || {}),
+    },
+  };
   const session = await getFromLocalStorage("user");
-  if (apiConfig) {
-    config = Object.assign({}, requestConfig, apiConfig);
-  }
-  if (session) {
-    config.headers["Authorization"] = `Bearer ${
-      JSON.parse(JSON.stringify(session)).token
-    }`;
+  if (session && typeof session === "object" && session.token) {
+    config.headers["Authorization"] = `Bearer ${session.token}`;
+  } else {
+    delete config.headers["Authorization"];
   }
   return config;
 }
@@ -147,7 +151,7 @@ export const get = async (url: string, params?: string, apiConfig?: any) => {
 
 export const post = async (url: string, data: any, apiConfig?: any) => {
   const config = await getRequestConfig(apiConfig);
-  let postData = {};
+  let postData: any = {};
   if (
     apiConfig &&
     apiConfig.headers &&
@@ -155,11 +159,10 @@ export const post = async (url: string, data: any, apiConfig?: any) => {
     apiConfig.headers["Content-Type"] !== "application/json"
   ) {
     postData = data;
-    axios.defaults.headers.post["Content-Type"] =
-      apiConfig.headers["Content-Type"];
+    config.headers["Content-Type"] = apiConfig.headers["Content-Type"];
   } else {
     postData = JSON.stringify(data);
-    axios.defaults.headers.post["Content-Type"] = "application/json";
+    config.headers["Content-Type"] = "application/json";
   }
   const res = await axios.post(url, postData, config);
   return normalizeJsonResponse(res);

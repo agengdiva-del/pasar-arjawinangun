@@ -1,9 +1,17 @@
-import { Document, Schema } from "mongoose";
-
 export type ShopTier = "Mall" | "Star+" | "Star" | "Reguler";
 
-export interface IProduct extends Document {
-  user: Schema.Types.ObjectId;
+export interface IProductReview {
+  _id?: string;
+  user: string;
+  name: string;
+  rating: number;
+  comment: string;
+  createdAt?: string;
+}
+
+export interface IProduct {
+  _id?: string;
+  user: string;
   name: string;
   image: string;
   brand: string;
@@ -12,12 +20,7 @@ export interface IProduct extends Document {
   description: string;
   specs?: Record<string, string>;
   rating: number;
-  reviews: {
-    user: Schema.Types.ObjectId;
-    name: string;
-    rating: number;
-    comment: string;
-  }[];
+  reviews: IProductReview[];
   numReviews: number;
   price: number;
   count: number;
@@ -30,4 +33,5 @@ export interface IProduct extends Document {
   impressions: number;
   clicks: number;
   ordersCount: number;
+  createdAt?: string;
 }

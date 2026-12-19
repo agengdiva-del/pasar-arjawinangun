@@ -5,12 +5,19 @@ export interface CartItem {
   price: number;
   count: number;
   qty: number;
+  shopId?: string;
+  shopName?: string;
+  unit?: string;
+  variant?: string;
 }
 
 export interface PriceSummary {
   itemsPrice: number;
   taxPrice: number;
   shippingPrice: number;
+  discountAmount?: number;
+  pointsUsed?: number;
+  pointsDiscount?: number;
   totalPrice: number;
 }
 
@@ -25,7 +32,7 @@ export interface CartState {
   totalItems: number;
   cartList: CartItem[] | null;
   shippingAddress: ShippingAddress | null;
-  paymentMethod: "PayPal" | "UPI" | "Cash";
+  paymentMethod: string;
   price: PriceSummary | null;
 }
 

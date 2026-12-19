@@ -2,7 +2,18 @@ import { Errors } from ".";
 
 export interface Auth {
   _id: string;
+  name?: string;
+  email?: string;
   isAdmin: boolean;
+  role?: string;
+  roles?: string[];
+  hasShop?: boolean;
+  shopId?: string;
+  shopName?: string;
+  shopDescription?: string;
+  shopCity?: string;
+  shopTier?: string;
+  shopCreatedAt?: string;
   token: string;
 }
 
@@ -21,4 +32,5 @@ export enum AuthActionTypes {
   REGISTER_AUTH_ERROR = "@@auth/REGISTER_AUTH_ERROR",
   LOGOUT_USER = "@@auth/LOGOUT_USER",
   CLEAR_AUTH_ERROR = "@@auth/CLEAR_AUTH_ERROR",
+  UPDATE_AUTH_SHOP = "@@auth/UPDATE_AUTH_SHOP",
 }

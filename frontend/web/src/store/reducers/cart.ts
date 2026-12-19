@@ -46,10 +46,7 @@ const initialState: CartState = {
     getFromLocalStorage("shippingAddress") === undefined
       ? null
       : getFromLocalStorage("shippingAddress"),
-  paymentMethod:
-    getFromLocalStorage("paymentMethod") === undefined
-      ? "COD (Bayar di Tempat)"
-      : getFromLocalStorage("paymentMethod"),
+  paymentMethod: "COD (Bayar di Tempat)",
   price: getPrice(),
 };
 
@@ -98,8 +95,8 @@ const reducer = createReducer(initialState, (builder) => {
       state.shippingAddress = action.payload;
       saveToLocalStorage("shippingAddress", state.shippingAddress);
     })
-    .addCase(savePaymentMethod, (state, action) => {
-      state.paymentMethod = action.payload;
+    .addCase(savePaymentMethod, (state, _action) => {
+      state.paymentMethod = "COD (Bayar di Tempat)";
       saveToLocalStorage("paymentMethod", state.paymentMethod);
     })
     .addCase(clearCart, (state, _action) => {

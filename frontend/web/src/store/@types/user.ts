@@ -4,7 +4,16 @@ export interface Profile {
   _id: string;
   name: string;
   email: string;
-  isAdmin: string;
+  isAdmin: string | boolean;
+  role?: string;
+  roles?: string[];
+  hasShop?: boolean;
+  shopId?: string;
+  shopName?: string;
+  shopDescription?: string;
+  shopCity?: string;
+  shopTier?: string;
+  shopCreatedAt?: string;
 }
 
 export interface UserProfileState {
