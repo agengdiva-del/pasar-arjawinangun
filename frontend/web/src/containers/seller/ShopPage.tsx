@@ -21,6 +21,7 @@ interface ShopInfo {
   shopDescription: string;
   shopCity: string;
   shopTier: string;
+  shopType?: string;
   totalProducts: number;
   totalSold: number;
   avgRating: number;
@@ -101,6 +102,9 @@ export const ShopPage: FC = () => {
             <div className="seller-banner-title-row">
               <h1>{shop.shopName}</h1>
               <span className="seller-tier-badge">{shop.shopTier || "Star"}</span>
+              {shop.shopType && (
+                <span className="seller-type-badge">{shop.shopType}</span>
+              )}
             </div>
             <div className="seller-banner-meta">
               <span>

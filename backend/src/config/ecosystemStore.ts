@@ -64,13 +64,30 @@ export interface AppNotification {
 export interface LoyaltyAccount {
   userId: string;
   coins: number;
-  walletBalanceSim: number;
   transactions: Array<{
     _id: string;
     label: string;
     coinsDelta: number;
     createdAt: string;
   }>;
+}
+
+export const DONATION_PROGRAMS = [
+  "Biaya Server & Infrastruktur",
+  "Pengembangan Fitur Aplikasi & APK",
+  "Dukungan Operasional & Onboarding UMKM",
+] as const;
+
+export type DonationProgram = (typeof DONATION_PROGRAMS)[number];
+
+export interface DonationRecord {
+  _id: string;
+  donorName: string;
+  program: DonationProgram;
+  amount: number;
+  message?: string;
+  method: "QRIS (Simulasi)";
+  createdAt: string;
 }
 
 export interface DisputeRecord {
@@ -121,23 +138,12 @@ export interface JastipRequest {
   createdAt: string;
 }
 
-export interface DonationRecord {
-  _id: string;
-  program: string;
-  donorName: string;
-  amount: number;
-  message?: string;
-  method: "QRIS (Simulasi)";
-  createdAt: string;
-}
-
 export interface EcosystemState {
   shops: ShopSeed[];
   couriers: CourierSeed[];
   services: ServiceSeed[];
   serviceBookings: ServiceBooking[];
   jastipRequests: JastipRequest[];
-  donations: DonationRecord[];
   vouchers: VoucherSeed[];
   feedItems: FeedItemSeed[];
   favorites: Record<string, string[]>;
@@ -146,6 +152,7 @@ export interface EcosystemState {
   loyaltyAccounts: Record<string, LoyaltyAccount>;
   disputes: DisputeRecord[];
   deliveries: DeliveryTask[];
+  donations: DonationRecord[];
   auditLogs: AuditLogEntry[];
   idempotencyKeys: Record<string, string>;
 }
@@ -318,35 +325,6 @@ export const ecosystemState: EcosystemState = {
       createdAt: new Date(Date.now() - 3600000 * 8).toISOString(),
     },
   ],
-  donations: [
-    {
-      _id: "don-001",
-      program: "Santunan Anak Yatim Arjawinangun",
-      donorName: "Hamba Allah",
-      amount: 50000,
-      message: "Semoga berkah untuk anak-anak sekitar pasar.",
-      method: "QRIS (Simulasi)",
-      createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-    },
-    {
-      _id: "don-002",
-      program: "Bantuan Gerobak & Modal UMKM",
-      donorName: "Hj. Aminah",
-      amount: 100000,
-      message: "Maju terus pedagang Pasar Arjawinangun.",
-      method: "QRIS (Simulasi)",
-      createdAt: new Date(Date.now() - 86400000).toISOString(),
-    },
-    {
-      _id: "don-003",
-      program: "Musala & Kebersihan Pasar",
-      donorName: "Warga Jungjang",
-      amount: 25000,
-      message: "Untuk kebersihan dan kenyamanan bersama.",
-      method: "QRIS (Simulasi)",
-      createdAt: new Date(Date.now() - 3600000 * 6).toISOString(),
-    },
-  ],
   vouchers: [...DEMO_VOUCHERS],
   feedItems: [...DEMO_FEED_ITEMS],
   favorites: {
@@ -361,7 +339,6 @@ export const ecosystemState: EcosystemState = {
     "610000000000000000000008": {
       userId: "610000000000000000000008",
       coins: 262,
-      walletBalanceSim: 194632,
       transactions: [
         {
           _id: "lt-01",
@@ -371,7 +348,7 @@ export const ecosystemState: EcosystemState = {
         },
         {
           _id: "lt-02",
-          label: "Cashback Belanja Lokal Cirebon",
+          label: "Apresiasi Belanja Lokal Cirebon",
           coinsDelta: 212,
           createdAt: new Date(Date.now() - 86400000).toISOString(),
         },
@@ -380,6 +357,35 @@ export const ecosystemState: EcosystemState = {
   },
   disputes: [...DEFAULT_DISPUTES],
   deliveries: [...DEFAULT_DELIVERIES],
+  donations: [
+    {
+      _id: "don-001",
+      donorName: "Hamba Allah",
+      program: "Biaya Server & Infrastruktur",
+      amount: 50000,
+      message: "Semoga server Pasar Arjawinangun selalu cepat dan lancar.",
+      method: "QRIS (Simulasi)",
+      createdAt: new Date(Date.now() - 86400000 * 3).toISOString(),
+    },
+    {
+      _id: "don-002",
+      donorName: "Warga Tegalgubug",
+      program: "Pengembangan Fitur Aplikasi & APK",
+      amount: 25000,
+      message: "Dukung terus pengembangan aplikasi lokal untuk UMKM kita.",
+      method: "QRIS (Simulasi)",
+      createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
+    },
+    {
+      _id: "don-003",
+      donorName: "Komunitas Pedagang Pasar",
+      program: "Dukungan Operasional & Onboarding UMKM",
+      amount: 100000,
+      message: "Bantu pendampingan pedagang kios baru masuk digital.",
+      method: "QRIS (Simulasi)",
+      createdAt: new Date(Date.now() - 86400000).toISOString(),
+    },
+  ],
   auditLogs: [
     {
       _id: "aud-001",
@@ -403,13 +409,9 @@ function hydrateEcosystemFromDisk() {
     if (!raw) return;
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed.shops) && parsed.shops.length >= 30) {
-      ecosystemState.shops = parsed.shops.map((s: ShopSeed, idx: number) => ({
+      ecosystemState.shops = parsed.shops.map((s: ShopSeed) => ({
         ...s,
-        shopType: s.shopType
-          ? normalizeShopType(s.shopType)
-          : idx === 17
-          ? "Jastip"
-          : inferShopType(s.name, s.categorySlug),
+        shopType: normalizeShopType(s.shopType) || inferShopType(s.name, s.categorySlug),
         isVerified: Boolean(s.isVerified && s.tier === "Mall"),
       }));
     }
@@ -424,9 +426,6 @@ function hydrateEcosystemFromDisk() {
     }
     if (Array.isArray(parsed.jastipRequests)) {
       ecosystemState.jastipRequests = parsed.jastipRequests;
-    }
-    if (Array.isArray(parsed.donations)) {
-      ecosystemState.donations = parsed.donations;
     }
     if (Array.isArray(parsed.vouchers) && parsed.vouchers.length > 0) {
       ecosystemState.vouchers = parsed.vouchers;
@@ -456,13 +455,30 @@ function hydrateEcosystemFromDisk() {
       ecosystemState.notifications = parsed.notifications;
     }
     if (parsed.loyaltyAccounts && typeof parsed.loyaltyAccounts === "object") {
-      ecosystemState.loyaltyAccounts = parsed.loyaltyAccounts;
+      const cleaned: Record<string, LoyaltyAccount> = {};
+      for (const [k, v] of Object.entries(parsed.loyaltyAccounts as Record<string, any>)) {
+        cleaned[k] = {
+          userId: v.userId || k,
+          coins: Number(v.coins || 0),
+          transactions: Array.isArray(v.transactions) ? v.transactions : [],
+        };
+      }
+      ecosystemState.loyaltyAccounts = cleaned;
     }
     if (Array.isArray(parsed.disputes)) {
       ecosystemState.disputes = parsed.disputes;
     }
     if (Array.isArray(parsed.deliveries)) {
       ecosystemState.deliveries = parsed.deliveries;
+    }
+    if (Array.isArray(parsed.donations) && parsed.donations.length > 0) {
+      const validPrograms = new Set<string>(DONATION_PROGRAMS);
+      const validDonations = parsed.donations.filter((d: DonationRecord) =>
+        validPrograms.has(d.program)
+      );
+      if (validDonations.length > 0) {
+        ecosystemState.donations = validDonations;
+      }
     }
     if (Array.isArray(parsed.auditLogs)) {
       ecosystemState.auditLogs = parsed.auditLogs;
@@ -491,7 +507,6 @@ export function ensureLoyaltyAccount(userId: string): LoyaltyAccount {
     ecosystemState.loyaltyAccounts[userId] = {
       userId,
       coins: 262,
-      walletBalanceSim: 194632,
       transactions: [
         {
           _id: `lt-${Date.now()}`,
@@ -503,6 +518,34 @@ export function ensureLoyaltyAccount(userId: string): LoyaltyAccount {
     };
   }
   return ecosystemState.loyaltyAccounts[userId];
+}
+
+export function ensureCourierProfile(user: {
+  _id: string;
+  name?: string;
+  phone?: string;
+}): CourierSeed {
+  const firstName = String(user.name || "Kurir").split(" ")[0].toLowerCase();
+  const existing = ecosystemState.couriers.find(
+    (c) =>
+      c.userId === user._id ||
+      c._id === `kurir-u-${String(user._id).slice(-6)}` ||
+      (firstName && c.name.toLowerCase().includes(firstName))
+  );
+  if (existing) return existing;
+
+  const created: CourierSeed = {
+    _id: `kurir-u-${String(user._id).slice(-6)}`,
+    userId: user._id,
+    name: user.name || "Kurir Lokal Baru",
+    vehicle: "Motor Kurir Lokal",
+    plateNumber: "E **** PA",
+    isOnline: true,
+    totalDeliveries: 0,
+    totalEarnings: 0,
+  };
+  ecosystemState.couriers.unshift(created);
+  return created;
 }
 
 export function addAuditLog(actorId: string, actorName: string, action: string, target: string) {

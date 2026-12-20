@@ -1,4 +1,3 @@
-import crypto from "crypto";
 import { Request, Response } from "express";
 import { generateToken } from "../utils/generateToken";
 import {
@@ -19,56 +18,33 @@ import {
   persistStoreToDisk,
 } from "../config/mockStore";
 import { rankProducts } from "../services/searchRanking";
-import { ecosystemState, persistEcosystemToDisk } from "../config/ecosystemStore";
 import {
+  ecosystemState,
+  ensureCourierProfile,
+  persistEcosystemToDisk,
+} from "../config/ecosystemStore";
+import {
+  inferShopType,
   normalizeShopType,
-  SHOP_TYPES,
   shopTypeToCategory,
+  UserRole,
 } from "../data/ecosystem";
-
-interface OtpEntry {
-  hash: string;
-  channel: "email" | "sms";
-  expiresAt: number;
-  attempts: number;
-  sentAt: number;
-}
-
-const otpStore = new Map<string, OtpEntry>();
-
-function normalizePhone(raw: unknown): string {
-  let digits = String(raw || "").replace(/[^\d+]/g, "");
-  if (digits.startsWith("+62")) digits = "0" + digits.slice(3);
-  else if (digits.startsWith("62")) digits = "0" + digits.slice(2);
-  return digits.replace(/\D/g, "");
-}
-
-function isValidPhone(phone: string): boolean {
-  return /^08\d{8,12}$/.test(phone);
-}
-
-function isValidEmail(email: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
-
-function hashOtp(contact: string, code: string): string {
-  return crypto
-    .createHash("sha256")
-    .update(`${contact}::${code}`)
-    .digest("hex");
-}
-
-function maskContact(contact: string, channel: "email" | "sms"): string {
-  if (channel === "sms") {
-    return contact.length > 6
-      ? `${contact.slice(0, 4)}****${contact.slice(-3)}`
-      : contact;
-  }
-  const [name, domain] = contact.split("@");
-  if (!domain) return contact;
-  const shown = name.slice(0, Math.min(2, name.length));
-  return `${shown}***@${domain}`;
-}
+import {
+  OtpChannel,
+  OtpServiceError,
+  SUPPORTED_OTP_CHANNELS,
+  consumeVerifiedOtp,
+  getOtpIdBrand,
+  getOtpIdWebhookSecret,
+  getOtpStatusViaOtpId,
+  isOtpIdConfigured,
+  isValidOtpChannel,
+  mapOtpIdError,
+  normalizePhoneE164Digits,
+  processOtpIdWebhook,
+  requestOtpViaOtpId,
+  verifyOtpViaOtpId,
+} from "../services/otpId";
 
 function formatSafeUser(u: any, withToken = false) {
   const id = u._id || u.id;
@@ -86,38 +62,188 @@ function formatSafeUser(u: any, withToken = false) {
     _id: id,
     name: u.name,
     email: u.email,
-    phone: u.phone || "",
-    isVerified: Boolean(u.isVerified ?? true),
-    verificationMethod: u.verificationMethod || "email",
     isAdmin,
     role: primaryRole,
     roles,
     hasShop,
     shopId: u.shopId ?? u.shop_id ?? (hasShop ? "shop-01" : undefined),
     shopName: u.shopName ?? u.shop_name ?? "",
-    shopType: u.shopType ?? u.shop_type ?? (hasShop ? "UMKM Lokal" : undefined),
     shopDescription: u.shopDescription ?? u.shop_description ?? "",
     shopCity: u.shopCity ?? u.shop_city ?? "Arjawinangun, Kab. Cirebon",
     shopTier: u.shopTier ?? u.shop_tier ?? "Star",
+    shopType:
+      normalizeShopType(u.shopType ?? u.shop_type) ||
+      (hasShop ? inferShopType(u.shopName ?? u.shop_name ?? "") : undefined),
     shopCreatedAt: u.shopCreatedAt ?? u.shop_created_at ?? undefined,
+    phone: u.phone ?? undefined,
+    isVerified: Boolean(u.isVerified ?? u.is_verified ?? false),
+    verificationMethod: u.verificationMethod ?? u.verification_method ?? undefined,
     ...(withToken ? { token: generateToken(id) } : {}),
   };
 }
 
+const ALLOWED_SELF_REGISTER_ROLES = new Set<UserRole>([
+  "buyer",
+  "seller",
+  "courier",
+  "provider",
+]);
+
+function resolveSelfRegisterRole(raw: unknown): UserRole {
+  const val = String(raw || "buyer").trim().toLowerCase() as UserRole;
+  return ALLOWED_SELF_REGISTER_ROLES.has(val) ? val : "buyer";
+}
+
+function sendOtpError(res: Response, err: unknown) {
+  const mapped = mapOtpIdError(err);
+  res.status(mapped.httpStatus).json({
+    success: false,
+    data: null,
+    error: {
+      code: mapped.code,
+      message: mapped.message,
+      ...(mapped.details ? { details: mapped.details } : {}),
+    },
+    message: mapped.message,
+  });
+}
+
+export const getOtpConfig = async (_req: Request, res: Response) => {
+  res.json({
+    success: true,
+    data: {
+      configured: isOtpIdConfigured(),
+      hasWebhookSecret: getOtpIdWebhookSecret().length > 0,
+      brand: getOtpIdBrand(),
+      channels: SUPPORTED_OTP_CHANNELS,
+    },
+    error: null,
+  });
+};
+
+export const postRequestOtp = async (req: Request, res: Response) => {
+  try {
+    const channelRaw = String(req.body?.channel || "whatsapp").trim().toLowerCase();
+    if (!isValidOtpChannel(channelRaw)) {
+      throw new OtpServiceError(
+        400,
+        "INVALID_CHANNEL",
+        "Saluran OTP tidak didukung. Pilih whatsapp, sms, email, whatsapp_inbound, misscall, atau voice."
+      );
+    }
+    const destination =
+      req.body?.destination ?? req.body?.number ?? req.body?.email ?? "";
+    const externalId = req.body?.external_id ?? req.body?.externalId ?? "";
+
+    const data = await requestOtpViaOtpId({
+      channel: channelRaw as OtpChannel,
+      destination: String(destination || ""),
+      externalId: externalId ? String(externalId) : undefined,
+    });
+
+    res.status(200).json({
+      success: true,
+      data,
+      error: null,
+    });
+  } catch (err) {
+    sendOtpError(res, err);
+  }
+};
+
+export const getOtpStatus = async (req: Request, res: Response) => {
+  try {
+    const otpId = String(req.params?.otpId || "").trim();
+    const data = await getOtpStatusViaOtpId(otpId);
+    res.status(200).json({
+      success: true,
+      data,
+      error: null,
+    });
+  } catch (err) {
+    sendOtpError(res, err);
+  }
+};
+
+export const postVerifyOtp = async (req: Request, res: Response) => {
+  try {
+    const otpId = String(req.body?.otp_id ?? req.body?.otpId ?? "").trim();
+    const code = String(req.body?.otp ?? req.body?.code ?? "").trim();
+    const channelRaw = String(req.body?.channel || "").trim().toLowerCase();
+    const expectedChannel =
+      channelRaw && isValidOtpChannel(channelRaw) ? channelRaw : undefined;
+    const expectedDestination = String(
+      req.body?.destination ?? req.body?.number ?? req.body?.email ?? ""
+    ).trim();
+
+    const result = await verifyOtpViaOtpId({
+      otpId,
+      code,
+      expectedChannel,
+      expectedDestination: expectedDestination || undefined,
+    });
+
+    // Always HTTP 200 on mismatch: client must branch strictly on data.verified
+    res.status(200).json({
+      success: true,
+      data: {
+        otp_id: result.otp_id,
+        verified: result.verified,
+        reason: result.reason,
+        channel: result.channel,
+      },
+      error: null,
+    });
+  } catch (err) {
+    sendOtpError(res, err);
+  }
+};
+
+export const handleOtpIdWebhook = (req: Request, res: Response) => {
+  try {
+    const timestamp = String(req.headers["x-otpid-timestamp"] || "");
+    const signature = String(req.headers["x-otpid-signature"] || "");
+    const rawBody = req.body;
+
+    if (!timestamp || !signature) {
+      res.status(400).json({
+        success: false,
+        data: null,
+        error: {
+          code: "MISSING_HEADERS",
+          message: "Header X-OTPID-Timestamp dan X-OTPID-Signature wajib ada.",
+        },
+      });
+      return;
+    }
+
+    const result = processOtpIdWebhook({
+      rawBody,
+      timestamp,
+      signature,
+    });
+
+    res.status(200).json({
+      success: true,
+      data: result,
+      error: null,
+    });
+  } catch (err) {
+    sendOtpError(res, err);
+  }
+};
+
 export const postAuthUser = async (req: Request, res: Response) => {
-  const rawIdentifier = String(req.body?.email || req.body?.identifier || "").trim();
-  const email = rawIdentifier.toLowerCase();
-  const phoneLookup = normalizePhone(rawIdentifier);
-  const isPhoneLogin = isValidPhone(phoneLookup);
+  const email = String(req.body?.email || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
 
-  if (!rawIdentifier || !password) {
+  if (!email || !password) {
     res.status(400);
-    throw new Error("Email / Nomor HP dan kata sandi wajib diisi.");
+    throw new Error("Email dan kata sandi wajib diisi.");
   }
 
   // 1. Supabase public.users table when service role is configured
-  if (hasSupabaseServiceAccess() && !isPhoneLogin) {
+  if (hasSupabaseServiceAccess()) {
     const client = getSupabaseClient();
     if (client) {
       const { data: userRow, error } = await client
@@ -139,13 +265,15 @@ export const postAuthUser = async (req: Request, res: Response) => {
     }
   }
 
-  // 2. Local persisted backend store (supports email OR phone)
-  const localUser = mockUsers.find((u) => {
-    if (isPhoneLogin && u.phone && normalizePhone(u.phone) === phoneLookup) {
-      return true;
-    }
-    return u.email.toLowerCase() === email;
-  });
+  // 2. Local persisted backend store (supports email or phone login)
+  const phoneDigits = normalizePhoneE164Digits(email);
+  const localUser = mockUsers.find(
+    (u) =>
+      u.email.toLowerCase() === email ||
+      (phoneDigits.length >= 9 &&
+        u.phone &&
+        normalizePhoneE164Digits(u.phone) === phoneDigits)
+  );
   if (localUser && (await matchMockPassword(password, localUser.password))) {
     res.json(formatSafeUser(localUser, true));
     return;
@@ -287,86 +415,21 @@ export const putUpdateUser = async (req: Request, res: Response) => {
   throw new Error("❌ User Not Found!");
 };
 
-export const postSendRegistrationOtp = async (req: Request, res: Response) => {
-  const channel: "email" | "sms" =
-    String(req.body?.channel || "email").toLowerCase() === "sms" ? "sms" : "email";
-  const rawContact = String(req.body?.contact || "").trim();
-
-  let contact = "";
-  if (channel === "email") {
-    contact = rawContact.toLowerCase();
-    if (!isValidEmail(contact)) {
-      res.status(400);
-      throw new Error("Format alamat email tidak valid.");
-    }
-    const exists = mockUsers.find((u) => u.email.toLowerCase() === contact);
-    if (exists) {
-      res.status(400);
-      throw new Error("Email sudah terdaftar! Silakan masuk.");
-    }
-  } else {
-    contact = normalizePhone(rawContact);
-    if (!isValidPhone(contact)) {
-      res.status(400);
-      throw new Error("Nomor HP tidak valid (contoh: 081234567890).");
-    }
-    const exists = mockUsers.find(
-      (u) => u.phone && normalizePhone(u.phone) === contact
-    );
-    if (exists) {
-      res.status(400);
-      throw new Error("Nomor HP sudah terdaftar! Silakan masuk.");
-    }
-  }
-
-  const now = Date.now();
-  const prev = otpStore.get(contact);
-  if (prev && now - prev.sentAt < 30000) {
-    const waitSec = Math.ceil((30000 - (now - prev.sentAt)) / 1000);
-    res.status(429);
-    throw new Error(`Tunggu ${waitSec} detik sebelum mengirim ulang kode OTP.`);
-  }
-
-  const code = String(crypto.randomInt(100000, 999999));
-  otpStore.set(contact, {
-    hash: hashOtp(contact, code),
-    channel,
-    expiresAt: now + 10 * 60 * 1000,
-    attempts: 0,
-    sentAt: now,
-  });
-
-  // In demo/local mode (when SMTP/SMS gateway is not configured), return demoOtp
-  // so users can verify the complete registration flow immediately.
-  const hasExternalGateway = Boolean(
-    (channel === "email" && process.env.SMTP_HOST) ||
-      (channel === "sms" && process.env.SMS_WEBHOOK_URL)
-  );
-
-  res.json({
-    sent: true,
-    channel,
-    contactMasked: maskContact(contact, channel),
-    expiresInSeconds: 600,
-    demoMode: !hasExternalGateway,
-    ...(!hasExternalGateway ? { demoOtp: code } : {}),
-    message:
-      channel === "sms"
-        ? `Kode verifikasi SMS dikirim ke ${maskContact(contact, "sms")}.`
-        : `Kode verifikasi Email dikirim ke ${maskContact(contact, "email")}.`,
-  });
-};
-
 export const postRegisterUser = async (req: Request, res: Response) => {
   const name = String(req.body?.name || "").trim();
-  const verificationMethod: "email" | "sms" =
-    String(req.body?.verificationMethod || "email").toLowerCase() === "sms"
-      ? "sms"
-      : "email";
   const rawEmail = String(req.body?.email || "").trim().toLowerCase();
-  const phone = normalizePhone(req.body?.phone || "");
+  const rawPhone = String(req.body?.phone || "").trim();
+  const normalizedPhone = normalizePhoneE164Digits(rawPhone);
   const password = String(req.body?.password || "");
-  const otpCode = String(req.body?.otpCode || "").trim();
+  const channelRaw = String(req.body?.verificationMethod || req.body?.channel || "")
+    .trim()
+    .toLowerCase();
+  const otpId = String(req.body?.otpId ?? req.body?.otp_id ?? "").trim();
+  const otpCode = String(req.body?.otpCode ?? req.body?.otp ?? req.body?.code ?? "").trim();
+  const requestedRole = resolveSelfRegisterRole(req.body?.role);
+  const initialRoles: UserRole[] = Array.from(
+    new Set<UserRole>(["buyer", requestedRole])
+  );
 
   if (!name || !password) {
     res.status(400);
@@ -378,57 +441,82 @@ export const postRegisterUser = async (req: Request, res: Response) => {
     throw new Error("Kata sandi minimal harus 6 karakter.");
   }
 
-  if (verificationMethod === "email") {
-    if (!isValidEmail(rawEmail)) {
+  const requiresOtp = isOtpIdConfigured() || Boolean(otpId);
+  let verifiedMethod: string | undefined;
+  let verifiedDestination = "";
+
+  if (requiresOtp) {
+    if (!otpId) {
       res.status(400);
-      throw new Error("Format alamat email tidak valid.");
+      throw new Error("Verifikasi OTP wajib dilakukan sebelum mendaftar.");
     }
-  } else {
-    if (!isValidPhone(phone)) {
-      res.status(400);
-      throw new Error("Nomor HP tidak valid (contoh: 081234567890).");
+    const expectedChannel =
+      channelRaw && isValidOtpChannel(channelRaw) ? channelRaw : undefined;
+    const expectedDestination =
+      expectedChannel === "email"
+        ? rawEmail
+        : expectedChannel === "whatsapp_inbound"
+        ? normalizedPhone || ""
+        : normalizedPhone || rawEmail;
+
+    let otpResult;
+    try {
+      otpResult = await verifyOtpViaOtpId({
+        otpId,
+        code: otpCode,
+        expectedChannel,
+        expectedDestination: expectedDestination || undefined,
+      });
+    } catch (err) {
+      sendOtpError(res, err);
+      return;
     }
+
+    if (!otpResult.verified) {
+      res.status(400).json({
+        success: false,
+        data: {
+          otp_id: otpResult.otp_id,
+          verified: false,
+          reason: otpResult.reason,
+        },
+        error: {
+          code: otpResult.reason === "waiting" ? "OTP_WAITING" : "OTP_MISMATCH",
+          message:
+            otpResult.reason === "waiting"
+              ? "Pesan verifikasi WhatsApp Inbound belum diterima. Kirim pesan terlebih dahulu lalu coba lagi."
+              : "Kode OTP tidak cocok. Silakan periksa kembali kode yang Anda masukkan.",
+        },
+        message:
+          otpResult.reason === "waiting"
+            ? "Pesan verifikasi WhatsApp Inbound belum diterima. Kirim pesan terlebih dahulu lalu coba lagi."
+            : "Kode OTP tidak cocok. Silakan periksa kembali kode yang Anda masukkan.",
+      });
+      return;
+    }
+
+    verifiedMethod = otpResult.channel;
+    verifiedDestination = otpResult.destination;
   }
 
-  // Server-side OTP verification
-  const otpKey = verificationMethod === "sms" ? phone : rawEmail;
-  if (!otpCode || !/^\d{6}$/.test(otpCode)) {
-    res.status(400);
-    throw new Error(
-      `Masukkan 6 digit kode OTP yang dikirim ke ${
-        verificationMethod === "sms" ? "SMS" : "Email"
-      } Anda.`
-    );
-  }
-  const entry = otpStore.get(otpKey);
-  if (!entry || entry.channel !== verificationMethod) {
-    res.status(400);
-    throw new Error("Kode OTP belum dikirim atau sudah kedaluwarsa. Klik Kirim Kode.");
-  }
-  if (Date.now() > entry.expiresAt) {
-    otpStore.delete(otpKey);
-    res.status(400);
-    throw new Error("Kode OTP sudah kedaluwarsa. Silakan kirim ulang.");
-  }
-  if (entry.attempts >= 5) {
-    otpStore.delete(otpKey);
-    res.status(429);
-    throw new Error("Terlalu banyak percobaan OTP salah. Silakan kirim ulang.");
-  }
-  const expected = Buffer.from(entry.hash, "hex");
-  const actual = Buffer.from(hashOtp(otpKey, otpCode), "hex");
-  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
-    entry.attempts += 1;
-    res.status(400);
-    throw new Error("Kode OTP tidak sesuai. Periksa kembali kode Anda.");
-  }
-  // Single-use OTP: invalidate immediately
-  otpStore.delete(otpKey);
+  const finalPhone =
+    verifiedMethod && verifiedMethod !== "email" && verifiedDestination
+      ? normalizePhoneE164Digits(verifiedDestination)
+      : normalizedPhone || undefined;
 
   const email =
-    rawEmail && isValidEmail(rawEmail)
-      ? rawEmail
-      : `${phone}@sms.pasar.id`;
+    rawEmail ||
+    (finalPhone ? `${finalPhone}@otp.pasar.id` : "");
+
+  if (!email) {
+    res.status(400);
+    throw new Error("Alamat email atau nomor HP wajib diisi.");
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    res.status(400);
+    throw new Error("Format alamat email tidak valid.");
+  }
 
   // 1. Supabase public.users if service key + table are active
   if (hasSupabaseServiceAccess()) {
@@ -456,16 +544,23 @@ export const postRegisterUser = async (req: Request, res: Response) => {
           res.status(400);
           throw new Error("Data pendaftaran tidak valid.");
         }
+        if (otpId && verifiedMethod) {
+          consumeVerifiedOtp(otpId);
+        }
+        if (requestedRole === "courier") {
+          ensureCourierProfile({ _id: newId, name, phone: finalPhone });
+          persistEcosystemToDisk();
+        }
         res.status(201).json({
           _id: newId,
           name,
           email,
-          phone,
-          isVerified: true,
-          verificationMethod,
+          phone: finalPhone,
+          isVerified: Boolean(verifiedMethod),
+          verificationMethod: verifiedMethod,
           isAdmin: false,
-          role: "buyer",
-          roles: ["buyer"],
+          role: requestedRole,
+          roles: initialRoles,
           hasShop: false,
           token: generateToken(newId),
         });
@@ -478,31 +573,26 @@ export const postRegisterUser = async (req: Request, res: Response) => {
   }
 
   // 2. Check local persisted backend store
-  const emailExists = mockUsers.find((u) => u.email.toLowerCase() === email);
-  if (emailExists) {
+  const userExists = mockUsers.find(
+    (u) =>
+      u.email.toLowerCase() === email ||
+      (finalPhone && u.phone && normalizePhoneE164Digits(u.phone) === finalPhone)
+  );
+  if (userExists) {
     res.status(400);
-    throw new Error("Email sudah terdaftar! Silakan masuk.");
-  }
-  if (phone) {
-    const phoneExists = mockUsers.find(
-      (u) => u.phone && normalizePhone(u.phone) === phone
-    );
-    if (phoneExists) {
-      res.status(400);
-      throw new Error("Nomor HP sudah terdaftar! Silakan masuk.");
-    }
+    throw new Error("Email atau nomor HP sudah terdaftar! Silakan masuk.");
   }
 
-  // 3. Register in Supabase Auth (GoTrue) when publishable key is configured & email is real
+  // 3. Register in Supabase Auth (GoTrue) when publishable key is configured
   let userId = nextId();
   const publicClient = getSupabasePublicClient();
-  if (publicClient && !email.endsWith("@sms.pasar.id")) {
+  if (publicClient) {
     try {
       const { data: signUpData, error: signUpErr } =
         await publicClient.auth.signUp({
           email,
           password,
-          options: { data: { name, phone } },
+          options: { data: { name } },
         });
       if (signUpErr) {
         const msg = String(signUpErr.message || "").toLowerCase();
@@ -524,22 +614,31 @@ export const postRegisterUser = async (req: Request, res: Response) => {
     _id: userId,
     name,
     email,
-    phone,
-    verificationMethod,
-    isVerified: true,
+    phone: finalPhone,
+    isVerified: Boolean(verifiedMethod),
+    verificationMethod: verifiedMethod,
     password: hashMockPassword(password),
     isAdmin: false,
-    role: "buyer" as const,
-    roles: ["buyer"] as Array<"buyer" | "seller" | "courier" | "provider" | "admin">,
+    role: requestedRole,
+    roles: initialRoles,
     hasShop: false,
     shopName: "",
     shopDescription: "",
     shopCity: "Arjawinangun, Kab. Cirebon",
-    shopTier: "Reguler" as const,
+    shopTier: "Star" as const,
     createdAt: new Date().toISOString(),
   };
   mockUsers.push(newUser);
   persistStoreToDisk();
+
+  if (requestedRole === "courier") {
+    ensureCourierProfile({ _id: userId, name, phone: finalPhone });
+    persistEcosystemToDisk();
+  }
+
+  if (otpId && verifiedMethod) {
+    consumeVerifiedOtp(otpId);
+  }
 
   res.status(201).json(formatSafeUser(newUser, true));
 };
@@ -641,20 +740,7 @@ export const postOpenOrUpdateShop = async (req: Request, res: Response) => {
   const shopDescription = String(req.body?.shopDescription || "").trim();
   const shopCity =
     String(req.body?.shopCity || "").trim() || "Arjawinangun, Kab. Cirebon";
-  const rawShopType = req.body?.shopType;
-  if (rawShopType !== undefined && String(rawShopType).trim() !== "") {
-    const matched = SHOP_TYPES.find(
-      (t) => t.toLowerCase() === String(rawShopType).trim().toLowerCase()
-    );
-    if (!matched) {
-      res.status(400);
-      throw new Error(
-        `Jenis toko tidak valid. Pilih: ${SHOP_TYPES.join(", ")}.`
-      );
-    }
-  }
-  const shopType = normalizeShopType(rawShopType);
-  const mappedCat = shopTypeToCategory(shopType);
+  const parsedShopType = normalizeShopType(req.body?.shopType);
 
   if (!userId) {
     res.status(401);
@@ -675,6 +761,15 @@ export const postOpenOrUpdateShop = async (req: Request, res: Response) => {
     res.status(400);
     throw new Error("Kota/lokasi toko maksimal 80 karakter.");
   }
+
+  if (req.body?.shopType !== undefined && !parsedShopType) {
+    res.status(400);
+    throw new Error(
+      "Jenis toko tidak valid. Pilih: UMKM Lokal, Elektronik, Kuliner, Fashion, atau Jastip."
+    );
+  }
+  const resolvedShopType = parsedShopType || "UMKM Lokal";
+  const mappedCategory = shopTypeToCategory(resolvedShopType);
 
   if (hasSupabaseServiceAccess()) {
     const client = getSupabaseClient();
@@ -762,15 +857,16 @@ export const postOpenOrUpdateShop = async (req: Request, res: Response) => {
   const wasOpen = Boolean(user.hasShop);
   user.hasShop = true;
   user.shopName = shopName;
-  user.shopType = shopType;
   user.shopDescription = shopDescription;
   user.shopCity = shopCity;
+  user.shopType = resolvedShopType;
   user.shopTier = wasOpen ? user.shopTier || "Reguler" : "Reguler";
-  if (!Array.isArray(user.roles)) {
-    user.roles = ["buyer"];
-  }
-  if (!user.roles.includes("seller")) {
-    user.roles.push("seller");
+  const roleSet = new Set<UserRole>(Array.isArray(user.roles) ? user.roles : ["buyer"]);
+  roleSet.add("buyer");
+  roleSet.add("seller");
+  user.roles = Array.from(roleSet);
+  if (!user.role || user.role === "buyer") {
+    user.role = "seller";
   }
   if (!user.shopId) {
     user.shopId = `shop-u-${String(userId).slice(-4)}`;
@@ -787,13 +883,13 @@ export const postOpenOrUpdateShop = async (req: Request, res: Response) => {
       _id: user.shopId,
       ownerId: userId,
       name: shopName,
-      description: shopDescription || "Toko baru di Pasar Arjawinangun",
+      description: shopDescription || `Mitra ${resolvedShopType} di Pasar Arjawinangun`,
       city: shopCity,
       blockLocation: "Blok Mitra Online",
       tier: "Reguler",
-      shopType,
-      categorySlug: mappedCat.slug,
-      categoryName: mappedCat.name,
+      shopType: resolvedShopType,
+      categorySlug: mappedCategory.slug,
+      categoryName: mappedCategory.name,
       isOpen: true,
       isVerified: false,
       mallRequested: false,
@@ -804,16 +900,17 @@ export const postOpenOrUpdateShop = async (req: Request, res: Response) => {
     ecosystemState.shops.unshift(ecoShop);
   } else {
     ecoShop.name = shopName;
-    ecoShop.shopType = shopType;
-    ecoShop.categorySlug = mappedCat.slug;
-    ecoShop.categoryName = mappedCat.name;
     ecoShop.description = shopDescription || ecoShop.description;
     ecoShop.city = shopCity;
+    ecoShop.shopType = resolvedShopType;
+    ecoShop.categorySlug = mappedCategory.slug;
+    ecoShop.categoryName = mappedCategory.name;
   }
 
   for (const prod of mockProducts) {
     if (String(prod.user) === userId) {
       prod.shopName = shopName;
+      prod.shopType = resolvedShopType;
       if (!wasOpen) prod.shopTier = "Reguler";
     }
   }
@@ -933,6 +1030,10 @@ export const getPublicShopProfile = async (req: Request, res: Response) => {
         "Menjual berbagai produk pilihan asli dari Pasar Arjawinangun.",
       shopCity: sellerUser?.shopCity || "Arjawinangun, Kab. Cirebon",
       shopTier: sellerUser?.shopTier || sellerProducts[0]?.shopTier || "Star",
+      shopType:
+        normalizeShopType(sellerUser?.shopType) ||
+        sellerProducts[0]?.shopType ||
+        inferShopType(sellerUser?.shopName || ""),
       shopCreatedAt: sellerUser?.shopCreatedAt,
       totalProducts: sellerProducts.length,
       totalSold,

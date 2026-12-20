@@ -28,7 +28,6 @@ import {
   getShops,
   getVouchers,
   getWalletAndLoyalty,
-  handlePaymentWebhook,
   markNotificationsRead,
   postMessage,
   requestMallVerification,
@@ -51,7 +50,6 @@ router.get("/vouchers", getVouchers);
 router.get("/feed", getFeed);
 router.get("/donations", getDonations);
 router.post("/donations", asyncHandler(createDonation));
-router.post("/payments/webhook", handlePaymentWebhook);
 
 // Authenticated buyer / shared
 router.post("/vouchers/apply", protect, asyncHandler(applyVoucher));

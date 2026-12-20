@@ -17,7 +17,7 @@ export interface Profile {
   shopCreatedAt?: string;
   phone?: string;
   isVerified?: boolean;
-  verificationMethod?: "email" | "sms" | string;
+  verificationMethod?: string;
 }
 
 export interface UserProfileState {

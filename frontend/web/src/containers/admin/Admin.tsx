@@ -259,16 +259,17 @@ export const Admin: FC = () => {
       render: (id: string) => `#${id.slice(-6).toUpperCase()}`,
     },
     {
-      title: "Pembayaran",
-      dataIndex: "isPaid",
-      render: (isPaid: boolean) =>
-        isPaid ? <Tag color="green">Lunas</Tag> : <Tag color="red">Belum Bayar</Tag>,
+      title: "Sistem Transaksi",
+      dataIndex: "isDelivered",
+      key: "codStatus",
+      render: (isDelivered: boolean) =>
+        isDelivered ? <Tag color="green">COD Selesai</Tag> : <Tag color="magenta">COD Langsung</Tag>,
     },
     {
       title: "Pengiriman",
       dataIndex: "isDelivered",
       render: (isDelivered: boolean) =>
-        isDelivered ? <Tag color="green">Terkirim</Tag> : <Tag color="magenta">Diproses</Tag>,
+        isDelivered ? <Tag color="green">Terkirim</Tag> : <Tag color="blue">Diproses</Tag>,
     },
     { title: "Jumlah", dataIndex: "totalItems" },
     {

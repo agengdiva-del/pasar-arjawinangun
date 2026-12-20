@@ -73,11 +73,17 @@ const reducer = createReducer(initialState, (builder) => {
       if (state.auth && action.payload) {
         state.auth = {
           ...state.auth,
+          role: action.payload.role || state.auth.role,
+          roles: Array.isArray(action.payload.roles)
+            ? action.payload.roles
+            : state.auth.roles,
           hasShop: Boolean(action.payload.hasShop),
+          shopId: action.payload.shopId || state.auth.shopId,
           shopName: action.payload.shopName || "",
           shopDescription: action.payload.shopDescription || "",
           shopCity: action.payload.shopCity || "",
-          shopTier: action.payload.shopTier || "Star",
+          shopTier: action.payload.shopTier || "Reguler",
+          shopType: action.payload.shopType || state.auth.shopType,
           shopCreatedAt: action.payload.shopCreatedAt,
         };
         saveToLocalStorage("user", state.auth);
@@ -88,12 +94,22 @@ const reducer = createReducer(initialState, (builder) => {
         state.auth = {
           ...state.auth,
           name: action.payload.name || state.auth.name,
+          role: action.payload.role || state.auth.role,
+          roles: Array.isArray(action.payload.roles)
+            ? action.payload.roles
+            : state.auth.roles,
           hasShop: Boolean(action.payload.hasShop),
+          shopId: action.payload.shopId || state.auth.shopId,
           shopName: action.payload.shopName || "",
           shopDescription: action.payload.shopDescription || "",
           shopCity: action.payload.shopCity || "",
-          shopTier: action.payload.shopTier || "Star",
+          shopTier: action.payload.shopTier || "Reguler",
+          shopType: action.payload.shopType || state.auth.shopType,
           shopCreatedAt: action.payload.shopCreatedAt,
+          phone: action.payload.phone || state.auth.phone,
+          isVerified: action.payload.isVerified ?? state.auth.isVerified,
+          verificationMethod:
+            action.payload.verificationMethod || state.auth.verificationMethod,
         };
         saveToLocalStorage("user", state.auth);
       }

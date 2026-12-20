@@ -224,7 +224,7 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
         <Descriptions.Item label="Kode Pos">
           {shippingAddress?.pincode}
         </Descriptions.Item>
-        <Descriptions.Item label="Sistem Pembayaran">
+        <Descriptions.Item label="Sistem Transaksi">
           <Tag color="magenta">{COD_PAYMENT_METHOD}</Tag>
         </Descriptions.Item>
         <Descriptions.Item label="Poin Ditukarkan">

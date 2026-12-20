@@ -19,9 +19,9 @@ import {
   ShopOutlined,
   CompassOutlined,
   CarOutlined,
+  QrcodeOutlined,
   ThunderboltOutlined,
   DatabaseOutlined,
-  QrcodeOutlined,
 } from "@ant-design/icons";
 
 // Redux
@@ -102,11 +102,6 @@ export const Header: FC = () => {
           <CompassOutlined /> Jelajah 14 Kategori &amp; Jasa
         </Link>
       </Menu.Item>
-      <Menu.Item key="donasi">
-        <Link to="/donasi">
-          <QrcodeOutlined /> Donasi QRIS Pasar
-        </Link>
-      </Menu.Item>
       <Menu.Item key="messages">
         <Link to="/pesan">
           <MessageOutlined /> Chat &amp; Notifikasi ({unreadNotifs})
@@ -142,6 +137,11 @@ export const Header: FC = () => {
       <Menu.Item key="cart">
         <Link to="/cart">
           <ShoppingCartOutlined /> Keranjang ({qty})
+        </Link>
+      </Menu.Item>
+      <Menu.Item key="donasi">
+        <Link to="/donasi">
+          <QrcodeOutlined /> Donasi QRIS (Pengembangan App)
         </Link>
       </Menu.Item>
       <Menu.Divider />

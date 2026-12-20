@@ -46,20 +46,43 @@ export const loginUser: any = ({ email, password }: any) => {
   return API.post(URL, { email, password });
 };
 
-export const sendRegistrationOtpApi: any = ({
-  channel,
-  contact,
-}: {
-  channel: "email" | "sms";
-  contact: string;
-}) => API.post(`${API_ENDPOINT}/api/users/send-otp`, { channel, contact });
+export const fetchOtpConfigApi: any = () => {
+  const URL = apiUrl("/api/users/otp/config");
+  return API.get(URL);
+};
+
+export const requestOtpApi: any = (payload: {
+  channel: string;
+  destination?: string;
+  external_id?: string;
+}) => {
+  const URL = apiUrl("/api/users/otp/request");
+  return API.post(URL, payload);
+};
+
+export const verifyOtpApi: any = (payload: {
+  otp_id: string;
+  otp?: string;
+  channel?: string;
+  destination?: string;
+}) => {
+  const URL = apiUrl("/api/users/otp/verify");
+  return API.post(URL, payload);
+};
+
+export const getOtpStatusApi: any = (otpId: string) => {
+  const URL = apiUrl(`/api/users/otp/${encodeURIComponent(otpId)}`);
+  return API.get(URL);
+};
 
 export const registerUser: any = ({
   name,
   email,
   phone,
   password,
+  role,
   verificationMethod,
+  otpId,
   otpCode,
 }: any) => {
   const URL = `${API_ENDPOINT}/api/users`;
@@ -69,7 +92,9 @@ export const registerUser: any = ({
     email,
     phone,
     password,
+    role,
     verificationMethod,
+    otpId,
     otpCode,
   });
 };
@@ -160,13 +185,13 @@ export const createReview: any = ({ id, rating, comment }: any) => {
 
 export const openOrUpdateShop: any = ({
   shopName,
-  shopType,
   shopDescription,
   shopCity,
+  shopType,
 }: any) => {
   const URL = apiUrl("/api/users/shop");
 
-  return API.post(URL, { shopName, shopType, shopDescription, shopCity });
+  return API.post(URL, { shopName, shopDescription, shopCity, shopType });
 };
 
 export const fetchPublicShop: any = (sellerId: string) => {
@@ -197,9 +222,7 @@ export const fetchCategories: any = () =>
 export const fetchShops: any = (q = "", category = "", shopType = "") =>
   API.get(
     apiUrl(
-      `/api/ecosystem/shops?q=${encodeURIComponent(q)}&category=${encodeURIComponent(
-        category
-      )}&shopType=${encodeURIComponent(shopType)}`
+      `/api/ecosystem/shops?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}&shopType=${encodeURIComponent(shopType)}`
     )
   );
 
@@ -338,8 +361,8 @@ export const fetchDonationsApi: any = () =>
   API.get(apiUrl("/api/ecosystem/donations"));
 
 export const createDonationApi: any = (payload: {
+  donorName?: string;
   program: string;
   amount: number;
-  donorName?: string;
   message?: string;
 }) => API.post(apiUrl("/api/ecosystem/donations"), payload);

@@ -19,38 +19,38 @@ export const BottomNav: FC = () => {
   const { authState } = useAuth();
   const { cartState } = useCart();
 
-  const auth = authState.auth;
-  const roles: string[] = Array.isArray(auth?.roles) ? auth!.roles! : [];
-
   const qty = Array.isArray(cartState.cartList)
     ? cartState.cartList.reduce((acc, item) => acc + item.qty, 0)
     : 0;
 
-  let roleTab = {
+  const user = authState.auth;
+  const role = user?.role || "";
+  const roles = Array.isArray(user?.roles) ? user!.roles! : [];
+
+  let middleTab = {
     to: "/toko-saya",
-    label: auth?.hasShop ? "Toko Saya" : "Buka Toko",
+    label: user?.hasShop ? "Toko Saya" : "Buka Toko",
     icon: <ShopOutlined />,
     active: pathname.startsWith("/toko-saya"),
   };
-
-  if (auth?.isAdmin || roles.includes("admin")) {
-    roleTab = {
+  if (user?.isAdmin || role === "admin") {
+    middleTab = {
       to: "/adminpanel",
       label: "Admin",
       icon: <VerifiedOutlined />,
       active: pathname.startsWith("/adminpanel"),
     };
-  } else if (roles.includes("courier")) {
-    roleTab = {
+  } else if (role === "courier" || (roles.includes("courier") && !user?.hasShop)) {
+    middleTab = {
       to: "/kurir",
       label: "Kurir",
       icon: <CarOutlined />,
       active: pathname.startsWith("/kurir"),
     };
-  } else if (roles.includes("provider")) {
-    roleTab = {
+  } else if (role === "provider" || (roles.includes("provider") && !user?.hasShop)) {
+    middleTab = {
       to: "/jasa-saya",
-      label: "Jasa",
+      label: "Jasa Saya",
       icon: <ThunderboltOutlined />,
       active: pathname.startsWith("/jasa-saya"),
     };
@@ -80,11 +80,11 @@ export const BottomNav: FC = () => {
       </Link>
 
       <Link
-        to={roleTab.to}
-        className={`bottom-nav-item ${roleTab.active ? "active" : ""}`}
+        to={middleTab.to}
+        className={`bottom-nav-item ${middleTab.active ? "active" : ""}`}
       >
-        {roleTab.icon}
-        <span>{roleTab.label}</span>
+        {middleTab.icon}
+        <span>{middleTab.label}</span>
       </Link>
 
       <Link to="/cart" className={`bottom-nav-item ${isCart ? "active" : ""}`}>
@@ -106,7 +106,7 @@ export const BottomNav: FC = () => {
       </Link>
 
       <Link
-        to={auth ? "/profile" : "/login"}
+        to={authState.auth ? "/profile" : "/login"}
         className={`bottom-nav-item ${isAccount ? "active" : ""}`}
       >
         <UserOutlined />

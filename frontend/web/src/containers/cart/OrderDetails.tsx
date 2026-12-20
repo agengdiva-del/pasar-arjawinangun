@@ -144,21 +144,15 @@ export const OrderDetails: FC = () => {
           onBack={() => history.goBack()}
           title={`Pesanan #${order._id.slice(-6).toUpperCase()}`}
           tags={[
-            order.isPaid ? (
-              <Tag color="green" key="paid">
-                Sudah Dibayar
-              </Tag>
-            ) : (
-              <Tag color="red" key="unpaid">
-                Belum Dibayar
-              </Tag>
-            ),
+            <Tag color="magenta" key="cod">
+              COD Langsung
+            </Tag>,
             order.isDelivered ? (
               <Tag color="green" key="deliv">
-                Terkirim
+                Selesai / Terkirim
               </Tag>
             ) : (
-              <Tag color="magenta" key="pending">
+              <Tag color="blue" key="pending">
                 Sedang Diproses
               </Tag>
             ),
@@ -172,7 +166,7 @@ export const OrderDetails: FC = () => {
                     disabled={order.isDelivered === true}
                     onClick={() => dispatch(updateOrderRequest(id))}
                   >
-                    <CheckOutlined /> Tandai Lunas &amp; Terkirim
+                    <CheckOutlined /> Tandai Terkirim (COD Selesai)
                   </Button>,
                 ]
               : [
@@ -203,7 +197,7 @@ export const OrderDetails: FC = () => {
                 </Descriptions.Item>
               </Descriptions>
 
-              <Divider orientation="left">Pengiriman &amp; Pembayaran</Divider>
+              <Divider orientation="left">Pengiriman &amp; Sistem COD</Divider>
               <Descriptions size="small" column={2}>
                 <Descriptions.Item label="Alamat">
                   {order.shippingAddress.address}
@@ -214,8 +208,8 @@ export const OrderDetails: FC = () => {
                 <Descriptions.Item label="Mode Kurir">
                   {order.shippingMode || "scheduled"}
                 </Descriptions.Item>
-                <Descriptions.Item label="Sistem Pembayaran">
-                  <Tag color="magenta">COD (Bayar di Tempat)</Tag>
+                <Descriptions.Item label="Sistem Transaksi">
+                  <Tag color="magenta">COD Langsung (Tanpa Payment Gateway)</Tag>
                 </Descriptions.Item>
                 {Number(order.pointsUsed || 0) > 0 && (
                   <Descriptions.Item label="Poin Digunakan">

@@ -2,55 +2,6 @@ import { ShopTier } from "../@types/Product";
 
 export type UserRole = "buyer" | "seller" | "courier" | "provider" | "admin";
 
-export const SHOP_TYPES = [
-  "UMKM Lokal",
-  "Elektronik",
-  "Kuliner",
-  "Fashion",
-  "Jastip",
-] as const;
-
-export type ShopType = typeof SHOP_TYPES[number];
-
-export function normalizeShopType(raw: unknown): ShopType {
-  const val = String(raw || "").trim().toLowerCase();
-  if (val === "elektronik" || val === "electronic") return "Elektronik";
-  if (val === "kuliner" || val === "jajanan-kuliner" || val === "makanan") return "Kuliner";
-  if (val === "fashion" || val === "batik" || val === "sepatu") return "Fashion";
-  if (val === "jastip" || val === "jasa-titip" || val === "jasa titip") return "Jastip";
-  return "UMKM Lokal";
-}
-
-export function shopTypeToCategory(shopType: ShopType): { slug: string; name: string } {
-  switch (shopType) {
-    case "Elektronik":
-      return { slug: "kebutuhan-rumah", name: "Elektronik & Rumah" };
-    case "Kuliner":
-      return { slug: "jajanan-kuliner", name: "Jajanan & Kuliner" };
-    case "Fashion":
-      return { slug: "jasa", name: "Fashion & Batik" };
-    case "Jastip":
-      return { slug: "jasa", name: "Jastip" };
-    default:
-      return { slug: "sayur-bumbu", name: "UMKM Lokal" };
-  }
-}
-
-export function inferShopType(name: string, catSlug: string): ShopType {
-  const n = name.toLowerCase();
-  if (n.includes("jastip") || n.includes("titip")) return "Jastip";
-  if (n.includes("soundcore") || n.includes("elektronik") || n.includes("audio") || n.includes("bursa barang second")) {
-    return "Elektronik";
-  }
-  if (n.includes("batik") || n.includes("aerostreet") || n.includes("sepatu") || n.includes("fashion") || n.includes("barbershop")) {
-    return "Fashion";
-  }
-  if (catSlug === "jajanan-kuliner" || n.includes("kopi") || n.includes("oleh-oleh") || n.includes("kuliner")) {
-    return "Kuliner";
-  }
-  return "UMKM Lokal";
-}
-
 export interface CategorySeed {
   slug: string;
   name: string;
@@ -160,6 +111,96 @@ export const CORE_CATEGORIES: CategorySeed[] = [
   },
 ];
 
+export const SHOP_TYPES = [
+  "UMKM Lokal",
+  "Elektronik",
+  "Kuliner",
+  "Fashion",
+  "Jastip",
+] as const;
+
+export type ShopType = (typeof SHOP_TYPES)[number];
+
+export function normalizeShopType(raw: unknown): ShopType | null {
+  const value = String(raw || "").trim().toLowerCase();
+  switch (value) {
+    case "umkm lokal":
+    case "umkm":
+    case "umkm_lokal":
+      return "UMKM Lokal";
+    case "elektronik":
+    case "electronic":
+    case "electronics":
+      return "Elektronik";
+    case "kuliner":
+    case "makanan":
+    case "minuman":
+      return "Kuliner";
+    case "fashion":
+    case "batik":
+    case "pakaian":
+    case "sepatu":
+      return "Fashion";
+    case "jastip":
+    case "jasa titip":
+      return "Jastip";
+    default:
+      return null;
+  }
+}
+
+export function shopTypeToCategory(shopType: ShopType): {
+  slug: string;
+  name: string;
+} {
+  switch (shopType) {
+    case "Kuliner":
+      return { slug: "jajanan-kuliner", name: "Jajanan & Kuliner" };
+    case "Elektronik":
+      return { slug: "kebutuhan-rumah", name: "Kebutuhan Rumah" };
+    case "Fashion":
+      return { slug: "jasa", name: "Fashion & Lokal" };
+    case "Jastip":
+      return { slug: "jasa", name: "Jastip" };
+    case "UMKM Lokal":
+    default:
+      return { slug: "beras-sembako", name: "UMKM Lokal" };
+  }
+}
+
+export function inferShopType(name = "", categorySlug = ""): ShopType {
+  const hay = `${name} ${categorySlug}`.toLowerCase();
+  if (hay.includes("jastip") || hay.includes("titip")) return "Jastip";
+  if (
+    hay.includes("soundcore") ||
+    hay.includes("elektronik") ||
+    hay.includes("audio") ||
+    hay.includes("teknik") ||
+    hay.includes("gadget")
+  ) {
+    return "Elektronik";
+  }
+  if (
+    hay.includes("batik") ||
+    hay.includes("aerostreet") ||
+    hay.includes("fashion") ||
+    hay.includes("sepatu") ||
+    hay.includes("baju")
+  ) {
+    return "Fashion";
+  }
+  if (
+    hay.includes("kuliner") ||
+    hay.includes("oleh-oleh") ||
+    hay.includes("kopi") ||
+    hay.includes("jajanan") ||
+    hay.includes("kios bu yanti")
+  ) {
+    return "Kuliner";
+  }
+  return "UMKM Lokal";
+}
+
 export interface ShopSeed {
   _id: string;
   ownerId: string;
@@ -168,7 +209,7 @@ export interface ShopSeed {
   city: string;
   blockLocation: string;
   tier: ShopTier;
-  shopType?: ShopType;
+  shopType: ShopType;
   categorySlug: string;
   categoryName: string;
   isOpen: boolean;
@@ -179,37 +220,43 @@ export interface ShopSeed {
   chatResponseRate: number;
 }
 
-const SHOP_NAMES: Array<{ name: string; catSlug: string; tier: ShopTier; block: string }> = [
-  { name: "Aerostreet Official Cirebon", catSlug: "jasa", tier: "Mall", block: "Blok A-01" },
-  { name: "Batik Trusmi Official Store", catSlug: "jajanan-kuliner", tier: "Mall", block: "Blok A-02" },
-  { name: "Pusat Oleh-Oleh Arjawinangun", catSlug: "jajanan-kuliner", tier: "Mall", block: "Blok A-03" },
-  { name: "SoundCore ID Official", catSlug: "kebutuhan-rumah", tier: "Mall", block: "Blok A-04" },
-  { name: "Kios Sayur Segar Bu Hj. Aminah", catSlug: "sayur-bumbu", tier: "Star+", block: "Los B-01" },
-  { name: "Lapak Bumbu Dapur Mang Udin", catSlug: "sayur-bumbu", tier: "Star", block: "Los B-02" },
-  { name: "Kios Tani Jungjang Segar", catSlug: "sayur-bumbu", tier: "Reguler", block: "Los B-05" },
-  { name: "Toko Buah Indramayu-Cirebon", catSlug: "buah-segar", tier: "Star+", block: "Los C-01" },
-  { name: "Lapak Mangga Harum Manis Bu Sari", catSlug: "buah-segar", tier: "Star", block: "Los C-04" },
-  { name: "Kios Daging Sapi Barokah", catSlug: "daging-ikan", tier: "Star+", block: "Los D-01" },
-  { name: "Ikan Laut Gebang Segar", catSlug: "daging-ikan", tier: "Star", block: "Los D-03" },
-  { name: "Pasar Ayam Potong Kang Dedi", catSlug: "pasar-ayam", tier: "Star+", block: "Los E-01" },
-  { name: "Kios Ayam Kampung & Telur Bu Tuti", catSlug: "pasar-ayam", tier: "Star", block: "Los E-02" },
-  { name: "Toko Beras Subur Arjawinangun", catSlug: "beras-sembako", tier: "Mall", block: "Ruko F-01" },
-  { name: "Agen Sembako Hemat Jaya", catSlug: "beras-sembako", tier: "Star+", block: "Ruko F-02" },
-  { name: "Warung Sembako Maju Bersama", catSlug: "beras-sembako", tier: "Reguler", block: "Ruko F-06" },
-  { name: "Kedai Kopi Pantura", catSlug: "jajanan-kuliner", tier: "Star", block: "Blok G-02" },
-  { name: "Kios Bu Yanti Pasar", catSlug: "jajanan-kuliner", tier: "Reguler", block: "Blok G-05" },
-  { name: "Toserba Rumah Kita Arjawinangun", catSlug: "kebutuhan-rumah", tier: "Star+", block: "Ruko H-01" },
-  { name: "Perlengkapan Dapur Berkah", catSlug: "kebutuhan-rumah", tier: "Star", block: "Ruko H-04" },
-  { name: "TB Sinar Jaya Bangunan", catSlug: "toko-bangunan", tier: "Mall", block: "Jl. Raya No. 12" },
-  { name: "TB Putra Arjawinangun", catSlug: "toko-bangunan", tier: "Star+", block: "Jl. Pahlawan No. 9" },
-  { name: "Sumber Teknik & Alat Tukang", catSlug: "alat-tukang", tier: "Star+", block: "Ruko I-02" },
-  { name: "Perkakas Pantura Mandiri", catSlug: "alat-tukang", tier: "Star", block: "Ruko I-05" },
-  { name: "ATK Pelajar & Kantor Cerdas", catSlug: "atk", tier: "Star+", block: "Ruko J-01" },
-  { name: "Toko Buku & Fotokopi Al-Ikhlas", catSlug: "atk", tier: "Star", block: "Ruko J-03" },
-  { name: "Pasar Loak Antik Kang Asep", catSlug: "pasar-loak", tier: "Star", block: "Lapak K-01" },
-  { name: "Bursa Barang Second Cirebon", catSlug: "pasar-loak", tier: "Reguler", block: "Lapak K-04" },
-  { name: "Bengkel Motor Pantura Jaya", catSlug: "bengkel", tier: "Star+", block: "Jl. By Pass No. 3" },
-  { name: "Barbershop Mas Raka & Jasa Kilat", catSlug: "potong-rambut", tier: "Star", block: "Ruko L-02" },
+const SHOP_NAMES: Array<{
+  name: string;
+  catSlug: string;
+  tier: ShopTier;
+  block: string;
+  shopType: ShopType;
+}> = [
+  { name: "Aerostreet Official Cirebon", catSlug: "jasa", tier: "Mall", block: "Blok A-01", shopType: "Fashion" },
+  { name: "Batik Trusmi Official Store", catSlug: "jajanan-kuliner", tier: "Mall", block: "Blok A-02", shopType: "Fashion" },
+  { name: "Pusat Oleh-Oleh Arjawinangun", catSlug: "jajanan-kuliner", tier: "Mall", block: "Blok A-03", shopType: "Kuliner" },
+  { name: "SoundCore ID Official", catSlug: "kebutuhan-rumah", tier: "Mall", block: "Blok A-04", shopType: "Elektronik" },
+  { name: "Kios Sayur Segar Bu Hj. Aminah", catSlug: "sayur-bumbu", tier: "Star+", block: "Los B-01", shopType: "UMKM Lokal" },
+  { name: "Lapak Bumbu Dapur Mang Udin", catSlug: "sayur-bumbu", tier: "Star", block: "Los B-02", shopType: "UMKM Lokal" },
+  { name: "Kios Tani Jungjang Segar", catSlug: "sayur-bumbu", tier: "Reguler", block: "Los B-05", shopType: "UMKM Lokal" },
+  { name: "Toko Buah Indramayu-Cirebon", catSlug: "buah-segar", tier: "Star+", block: "Los C-01", shopType: "UMKM Lokal" },
+  { name: "Lapak Mangga Harum Manis Bu Sari", catSlug: "buah-segar", tier: "Star", block: "Los C-04", shopType: "UMKM Lokal" },
+  { name: "Kios Daging Sapi Barokah", catSlug: "daging-ikan", tier: "Star+", block: "Los D-01", shopType: "UMKM Lokal" },
+  { name: "Ikan Laut Gebang Segar", catSlug: "daging-ikan", tier: "Star", block: "Los D-03", shopType: "UMKM Lokal" },
+  { name: "Pasar Ayam Potong Kang Dedi", catSlug: "pasar-ayam", tier: "Star+", block: "Los E-01", shopType: "UMKM Lokal" },
+  { name: "Kios Ayam Kampung & Telur Bu Tuti", catSlug: "pasar-ayam", tier: "Star", block: "Los E-02", shopType: "UMKM Lokal" },
+  { name: "Toko Beras Subur Arjawinangun", catSlug: "beras-sembako", tier: "Mall", block: "Ruko F-01", shopType: "UMKM Lokal" },
+  { name: "Agen Sembako Hemat Jaya", catSlug: "beras-sembako", tier: "Star+", block: "Ruko F-02", shopType: "UMKM Lokal" },
+  { name: "Warung Sembako Maju Bersama", catSlug: "beras-sembako", tier: "Reguler", block: "Ruko F-06", shopType: "UMKM Lokal" },
+  { name: "Kedai Kopi Pantura", catSlug: "jajanan-kuliner", tier: "Star", block: "Blok G-02", shopType: "Kuliner" },
+  { name: "Kios Bu Yanti Pasar", catSlug: "jajanan-kuliner", tier: "Reguler", block: "Blok G-05", shopType: "Kuliner" },
+  { name: "Toserba Rumah Kita Arjawinangun", catSlug: "kebutuhan-rumah", tier: "Star+", block: "Ruko H-01", shopType: "UMKM Lokal" },
+  { name: "Perlengkapan Dapur Berkah", catSlug: "kebutuhan-rumah", tier: "Star", block: "Ruko H-04", shopType: "UMKM Lokal" },
+  { name: "TB Sinar Jaya Bangunan", catSlug: "toko-bangunan", tier: "Mall", block: "Jl. Raya No. 12", shopType: "UMKM Lokal" },
+  { name: "TB Putra Arjawinangun", catSlug: "toko-bangunan", tier: "Star+", block: "Jl. Pahlawan No. 9", shopType: "UMKM Lokal" },
+  { name: "Sumber Teknik & Elektronik", catSlug: "alat-tukang", tier: "Star+", block: "Ruko I-02", shopType: "Elektronik" },
+  { name: "Perkakas Pantura Mandiri", catSlug: "alat-tukang", tier: "Star", block: "Ruko I-05", shopType: "UMKM Lokal" },
+  { name: "ATK Pelajar & Kantor Cerdas", catSlug: "atk", tier: "Star+", block: "Ruko J-01", shopType: "UMKM Lokal" },
+  { name: "Toko Buku & Fotokopi Al-Ikhlas", catSlug: "atk", tier: "Star", block: "Ruko J-03", shopType: "UMKM Lokal" },
+  { name: "Jastip Kilat Arjawinangun Express", catSlug: "jasa", tier: "Star+", block: "Pos Jastip K-01", shopType: "Jastip" },
+  { name: "Jastip Warga Tegalgubug", catSlug: "jasa", tier: "Star", block: "Pos Jastip K-04", shopType: "Jastip" },
+  { name: "Bengkel Motor Pantura Jaya", catSlug: "bengkel", tier: "Star+", block: "Jl. By Pass No. 3", shopType: "UMKM Lokal" },
+  { name: "Barbershop Mas Raka & Jasa Kilat", catSlug: "potong-rambut", tier: "Star", block: "Ruko L-02", shopType: "UMKM Lokal" },
 ];
 
 export function buildDemoShops(): ShopSeed[] {
@@ -220,13 +267,15 @@ export function buildDemoShops(): ShopSeed[] {
       ownerId:
         idx === 0
           ? "610000000000000000000001"
+          : idx === 4
+          ? "610000000000000000000009"
           : `seller-demo-${String(idx + 1).padStart(2, "0")}`,
       name: s.name,
-      description: `Pedagang terpercaya ${cat.name} di ${s.block}, Pasar Arjawinangun, Kab. Cirebon. Melayani ecer, grosir, dan COD lokal.`,
+      description: `Mitra ${s.shopType} terpercaya di ${s.block}, Pasar Arjawinangun, Kab. Cirebon. Transaksi langsung COD (Bayar di Tempat).`,
       city: idx % 5 === 0 ? "Tegalgubug, Arjawinangun" : "Arjawinangun, Kab. Cirebon",
       blockLocation: s.block,
       tier: s.tier,
-      shopType: idx === 17 ? "Jastip" : inferShopType(s.name, s.catSlug),
+      shopType: s.shopType,
       categorySlug: cat.slug,
       categoryName: cat.name,
       isOpen: idx !== 27,

@@ -1,14 +1,16 @@
-import crypto from "crypto";
 import { Request, Response } from "express";
 import {
   addAuditLog,
   addNotification,
   computeVoucherDiscount,
   CORE_CATEGORIES,
+  DONATION_PROGRAMS,
   ecosystemState,
+  ensureCourierProfile,
   ensureLoyaltyAccount,
   persistEcosystemToDisk,
 } from "../config/ecosystemStore";
+import { inferShopType, normalizeShopType, shopTypeToCategory } from "../data/ecosystem";
 import { mockOrders, mockProducts, mockUsers, persistStoreToDisk } from "../config/mockStore";
 import { checkSupabaseHealth } from "../config/supabase";
 
@@ -52,16 +54,15 @@ export const getCategories = (_req: Request, res: Response) => {
 export const getShops = (req: Request, res: Response) => {
   const q = String(req.query.q || "").trim().toLowerCase();
   const cat = String(req.query.category || "").trim().toLowerCase();
-  const shopType = String(req.query.shopType || "").trim().toLowerCase();
+  const shopTypeFilter = normalizeShopType(req.query.shopType);
   const list = ecosystemState.shops.filter((s) => {
     const matchCat = !cat || s.categorySlug === cat;
-    const matchType =
-      !shopType || String(s.shopType || "UMKM Lokal").toLowerCase() === shopType;
+    const matchType = !shopTypeFilter || s.shopType === shopTypeFilter;
     const matchQ =
       !q ||
       s.name.toLowerCase().includes(q) ||
       s.categoryName.toLowerCase().includes(q) ||
-      String(s.shopType || "").toLowerCase().includes(q) ||
+      s.shopType.toLowerCase().includes(q) ||
       s.blockLocation.toLowerCase().includes(q) ||
       s.city.toLowerCase().includes(q);
     return matchCat && matchType && matchQ;
@@ -339,9 +340,8 @@ export const updateBookingStatus = (req: Request, res: Response) => {
 
 export const getCourierTasks = (req: Request, res: Response) => {
   const user = req.body?.user;
-  const courier =
-    ecosystemState.couriers.find((c) => c.name.includes(user.name.split(" ")[0])) ||
-    ecosystemState.couriers[0];
+  const courier = ensureCourierProfile(user);
+  persistEcosystemToDisk();
   res.json({
     courier,
     tasks: ecosystemState.deliveries,
@@ -505,6 +505,8 @@ export const toggleShopOpen = (req: Request, res: Response) => {
     (s) => s.ownerId === user._id || (user.shopId && s._id === user.shopId) || s.name === user.shopName
   );
   if (!shop && user.hasShop) {
+    const resolvedType = normalizeShopType(user.shopType) || inferShopType(user.shopName || "");
+    const mappedCat = shopTypeToCategory(resolvedType);
     shop = {
       _id: user.shopId || `shop-u-${user._id.slice(-4)}`,
       ownerId: user._id,
@@ -513,8 +515,9 @@ export const toggleShopOpen = (req: Request, res: Response) => {
       city: user.shopCity || "Arjawinangun, Kab. Cirebon",
       blockLocation: "Blok Mitra Online",
       tier: user.shopTier || "Star",
-      categorySlug: "jasa",
-      categoryName: "Jasa",
+      shopType: resolvedType,
+      categorySlug: mappedCat.slug,
+      categoryName: mappedCat.name,
       isOpen: true,
       isVerified: false,
       rating: 4.9,
@@ -611,6 +614,8 @@ export const requestMallVerification = (req: Request, res: Response) => {
     (s) => s.ownerId === user._id || (user.shopId && s._id === user.shopId) || s.name === user.shopName
   );
   if (!shop) {
+    const resolvedType = normalizeShopType(user.shopType) || inferShopType(user.shopName || "");
+    const mappedCat = shopTypeToCategory(resolvedType);
     shop = {
       _id: user.shopId || `shop-u-${String(user._id).slice(-4)}`,
       ownerId: user._id,
@@ -619,8 +624,9 @@ export const requestMallVerification = (req: Request, res: Response) => {
       city: user.shopCity || "Arjawinangun, Kab. Cirebon",
       blockLocation: "Blok Mitra Online",
       tier: "Reguler",
-      categorySlug: "jasa",
-      categoryName: "Umum",
+      shopType: resolvedType,
+      categorySlug: mappedCat.slug,
+      categoryName: mappedCat.name,
       isOpen: true,
       isVerified: false,
       mallRequested: true,
@@ -779,100 +785,61 @@ export const adminModerateFeed = (req: Request, res: Response) => {
   res.json(item);
 };
 
-export const handlePaymentWebhook = (req: Request, res: Response) => {
-  const secret = (process.env.PAYMENT_WEBHOOK_SECRET || "").trim();
-  if (!secret) {
-    res.status(503).json({
-      ok: false,
-      message: "PAYMENT_WEBHOOK_SECRET belum dikonfigurasi di server.",
-    });
-    return;
-  }
-  const sig = String(req.headers["x-webhook-secret"] || "");
-  const a = Buffer.from(sig);
-  const b = Buffer.from(secret);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    res.status(401).json({ ok: false, message: "Signature webhook tidak valid." });
-    return;
-  }
-
-  const orderId = String(req.body?.orderId || "").trim();
-  const status = String(req.body?.status || "").toLowerCase();
-  const order = mockOrders.find((o) => o._id === orderId);
-  if (!order) {
-    res.status(404).json({ ok: false, message: "Pesanan tidak ditemukan." });
-    return;
-  }
-  if (status === "paid" || status === "settled") {
-    order.isPaid = true;
-    order.paidOn = new Date().toISOString();
-    persistStoreToDisk();
-  }
-  res.json({ ok: true, orderId, isPaid: order.isPaid });
-};
-
-const DONATION_PROGRAMS = [
-  "Santunan Anak Yatim Arjawinangun",
-  "Bantuan Gerobak & Modal UMKM",
-  "Musala & Kebersihan Pasar",
-];
-
 export const getDonations = (_req: Request, res: Response) => {
-  const totalAmount = ecosystemState.donations.reduce(
-    (sum, d) => sum + Number(d.amount || 0),
-    0
-  );
-  const byProgram = DONATION_PROGRAMS.map((program) => ({
-    program,
-    total: ecosystemState.donations
-      .filter((d) => d.program === program)
-      .reduce((sum, d) => sum + Number(d.amount || 0), 0),
-    count: ecosystemState.donations.filter((d) => d.program === program).length,
-  }));
+  const totalAmount = ecosystemState.donations.reduce((sum, d) => sum + Number(d.amount || 0), 0);
+  const byProgram = DONATION_PROGRAMS.map((program) => {
+    const items = ecosystemState.donations.filter((d) => d.program === program);
+    return {
+      program,
+      count: items.length,
+      totalAmount: items.reduce((sum, d) => sum + Number(d.amount || 0), 0),
+    };
+  });
   res.json({
+    programs: DONATION_PROGRAMS,
+    isSimulation: true,
     totalAmount,
-    donorCount: ecosystemState.donations.length,
-    programs: byProgram,
-    donations: ecosystemState.donations.slice(0, 30),
+    totalCount: ecosystemState.donations.length,
+    byProgram,
+    donations: ecosystemState.donations.slice(0, 50),
   });
 };
 
 export const createDonation = (req: Request, res: Response) => {
-  const program = String(req.body?.program || "").trim();
+  const rawName = String(req.body?.donorName || "").trim().slice(0, 60);
+  const donorName = rawName || "Hamba Allah";
+  const programRaw = String(req.body?.program || "").trim();
+  const matchedProgram = DONATION_PROGRAMS.find((p) => p === programRaw);
   const amount = Math.round(Number(req.body?.amount || 0));
-  const donorName = String(req.body?.donorName || "").trim().slice(0, 60) || "Hamba Allah";
-  const note = String(req.body?.message || "").trim().slice(0, 200);
+  const msgText = String(req.body?.message || "").trim().slice(0, 200);
 
-  if (!DONATION_PROGRAMS.includes(program)) {
+  if (!matchedProgram) {
     res.status(400);
-    throw new Error("Pilih program donasi yang tersedia.");
+    throw new Error("Program donasi pengembangan aplikasi tidak valid.");
   }
   if (!Number.isFinite(amount) || amount < 1000 || amount > 100000000) {
     res.status(400);
-    throw new Error("Nominal donasi minimal Rp 1.000.");
+    throw new Error("Nominal donasi harus antara Rp 1.000 hingga Rp 100.000.000.");
   }
 
   const record = {
     _id: `don-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    program,
     donorName,
+    program: matchedProgram,
     amount,
-    message: note,
+    ...(msgText ? { message: msgText } : {}),
     method: "QRIS (Simulasi)" as const,
     createdAt: new Date().toISOString(),
   };
+
   ecosystemState.donations.unshift(record);
+  if (ecosystemState.donations.length > 200) {
+    ecosystemState.donations.length = 200;
+  }
   persistEcosystemToDisk();
 
-  const totalAmount = ecosystemState.donations.reduce(
-    (sum, d) => sum + Number(d.amount || 0),
-    0
-  );
   res.status(201).json({
-    message: "Terima kasih! Donasi QRIS Anda berhasil tercatat (mode simulasi).",
+    message: "Terima kasih atas dukungan pengembangan aplikasi Pasar Arjawinangun! (Mode Simulasi)",
     donation: record,
-    totalAmount,
-    donorCount: ecosystemState.donations.length,
   });
 };
-

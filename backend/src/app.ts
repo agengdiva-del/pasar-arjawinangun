@@ -20,6 +20,7 @@ import { router as orderRoutes } from "./routes/order";
 import { router as productRoutes } from "./routes/product";
 import { router as userRoutes } from "./routes/user";
 import { router as ecosystemRoutes } from "./routes/ecosystem";
+import { handleOtpIdWebhook } from "./controllers/user";
 
 config({ path: path.resolve(__dirname, "../../.env.local") });
 config({ path: path.resolve(__dirname, "../../.env") });
@@ -33,6 +34,15 @@ if (process.env.NODE_ENV === "development") {
 
 connectDB();
 app.use(cors());
+
+// Mount OTP.ID webhook BEFORE json() so HMAC-SHA256 signature verification
+// runs over the exact unmodified raw request body.
+app.post(
+  "/api/webhooks/otpid",
+  express.raw({ type: "application/json", limit: "1mb" }),
+  handleOtpIdWebhook
+);
+
 app.use(json({ limit: "2mb" }));
 
 app.use((req: Request, _res: Response, next: NextFunction) => {

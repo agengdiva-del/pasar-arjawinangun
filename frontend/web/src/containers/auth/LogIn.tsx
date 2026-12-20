@@ -1,25 +1,18 @@
 // React
-import { FC, useEffect, useRef, useState } from "react";
+import { FC, useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
 import { Link, useHistory } from "react-router-dom";
 
 // UI Library
 import { Alert, Button, Divider, Form, Input, message } from "antd";
-import {
-  CarOutlined,
-  LockOutlined,
-  LoginOutlined,
-  ShopOutlined,
-  ThunderboltOutlined,
-  UserOutlined,
-  VerifiedOutlined,
-} from "@ant-design/icons";
+import { LockOutlined, LoginOutlined, UserOutlined } from "@ant-design/icons";
 
 // Redux
 import { clearAuthError, loginAuthRequest } from "../../store/actions/actions";
 
 // Custom Hooks
 import { useAuth } from "../../hooks";
+import { getRoleDashboardPath } from "../../utils/roles";
 
 type submitProps = {
   email: string;
@@ -27,64 +20,18 @@ type submitProps = {
 };
 
 const DEMO_ACCOUNTS = [
-  {
-    key: "buyer",
-    label: "Pembeli",
-    desc: "Belanja, wishlist & poin",
-    email: "pembeli@pasar.id",
-    route: "/profile",
-    icon: <UserOutlined />,
-  },
-  {
-    key: "seller",
-    label: "Pedagang",
-    desc: "Toko, produk & pesanan",
-    email: "pedagang@pasar.id",
-    route: "/toko-saya",
-    icon: <ShopOutlined />,
-  },
-  {
-    key: "courier",
-    label: "Kurir Lokal",
-    desc: "Antar paket & ongkir",
-    email: "kurir@pasar.id",
-    route: "/kurir",
-    icon: <CarOutlined />,
-  },
-  {
-    key: "provider",
-    label: "Penyedia Jasa",
-    desc: "Booking layanan & jadwal",
-    email: "jasa@pasar.id",
-    route: "/jasa-saya",
-    icon: <ThunderboltOutlined />,
-  },
-  {
-    key: "admin",
-    label: "Admin Pasar",
-    desc: "Verifikasi & kelola pasar",
-    email: "admin@admin.com",
-    route: "/adminpanel",
-    icon: <VerifiedOutlined />,
-  },
+  { label: "Pembeli", email: "pembeli@pasar.id", desc: "Belanja & Jastip" },
+  { label: "Pedagang", email: "pedagang@pasar.id", desc: "Toko & Produk" },
+  { label: "Kurir Lokal", email: "kurir@pasar.id", desc: "Antar & Jastip" },
+  { label: "Penyedia Jasa", email: "jasa@pasar.id", desc: "Booking Jasa" },
+  { label: "Admin Pasar", email: "admin@admin.com", desc: "Verifikasi Mall" },
 ];
-
-function resolveRoleRoute(auth: any): string {
-  const roles: string[] = Array.isArray(auth?.roles) ? auth.roles : [];
-  if (auth?.isAdmin || roles.includes("admin")) return "/adminpanel";
-  if (roles.includes("courier")) return "/kurir";
-  if (roles.includes("provider")) return "/jasa-saya";
-  if (roles.includes("seller") || auth?.hasShop) return "/toko-saya";
-  return "/profile";
-}
 
 export const LogIn: FC = () => {
   const dispatch = useDispatch();
   const history = useHistory();
   const [form] = Form.useForm();
   const [formError, setFormError] = useState<string | null>(null);
-  const [activeDemoKey, setActiveDemoKey] = useState<string | null>(null);
-  const pendingRouteRef = useRef<string | null>(null);
 
   const { authState } = useAuth();
   const { errors, auth, isLoading } = authState;
@@ -92,8 +39,6 @@ export const LogIn: FC = () => {
   useEffect(() => {
     if (errors.results) {
       setFormError(errors.results.message);
-      setActiveDemoKey(null);
-      pendingRouteRef.current = null;
       message.error(errors.results.message);
       dispatch(clearAuthError());
     }
@@ -101,19 +46,15 @@ export const LogIn: FC = () => {
 
   useEffect(() => {
     if (auth) {
-      const target = pendingRouteRef.current || resolveRoleRoute(auth);
-      pendingRouteRef.current = null;
-      setActiveDemoKey(null);
       message.success(
-        auth.name ? `Selamat datang, ${auth.name}!` : "Berhasil masuk!"
+        auth.name ? `Selamat datang kembali, ${auth.name}!` : "Berhasil masuk!"
       );
-      history.push(target);
+      history.push(getRoleDashboardPath(auth));
     }
   }, [history, auth]);
 
   const onFinish = ({ email, password }: submitProps) => {
     setFormError(null);
-    pendingRouteRef.current = null;
     dispatch(
       loginAuthRequest({
         email: email.trim().toLowerCase(),
@@ -122,17 +63,10 @@ export const LogIn: FC = () => {
     );
   };
 
-  const loginAsDemo = (acc: (typeof DEMO_ACCOUNTS)[number]) => {
+  const loginDemo = (email: string) => {
     setFormError(null);
-    setActiveDemoKey(acc.key);
-    pendingRouteRef.current = acc.route;
-    form.setFieldsValue({ email: acc.email, password: "123456" });
-    dispatch(
-      loginAuthRequest({
-        email: acc.email,
-        password: "123456",
-      })
-    );
+    form.setFieldsValue({ email, password: "123456" });
+    dispatch(loginAuthRequest({ email, password: "123456" }));
   };
 
   return (
@@ -155,31 +89,12 @@ export const LogIn: FC = () => {
           ) : null}
           <Form.Item
             name="email"
-            rules={[
-              {
-                required: true,
-                message: "Masukkan alamat email atau nomor HP Anda!",
-              },
-              {
-                validator(_, value) {
-                  const val = String(value || "").trim();
-                  if (!val) return Promise.resolve();
-                  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
-                  const isPhone = /^(\+?62|0)8[1-9][0-9]{7,12}$/.test(
-                    val.replace(/[\s-]/g, "")
-                  );
-                  if (isEmail || isPhone) return Promise.resolve();
-                  return Promise.reject(
-                    new Error("Masukkan email valid atau nomor HP (08...).")
-                  );
-                },
-              },
-            ]}
+            rules={[{ required: true, message: "Masukkan email atau nomor HP!" }]}
           >
             <Input
               size="large"
               prefix={<UserOutlined />}
-              placeholder="Email atau Nomor HP (08...)"
+              placeholder="Email atau No. HP (contoh: 0812...)"
               autoComplete="username"
             />
           </Form.Item>
@@ -199,7 +114,7 @@ export const LogIn: FC = () => {
               type="primary"
               size="large"
               htmlType="submit"
-              loading={isLoading && !activeDemoKey}
+              loading={isLoading}
               block
             >
               <LoginOutlined />
@@ -209,28 +124,20 @@ export const LogIn: FC = () => {
         </Form>
 
         <div className="demo-credentials-note">
-          <div style={{ fontWeight: 700, marginBottom: 4, color: "#880e4f" }}>
-            Demo 5 Peran Sekali Klik (Sandi: 123456)
-          </div>
-          <div style={{ fontSize: 12, color: "#666", marginBottom: 10 }}>
-            Pilih peran untuk langsung masuk ke dashboard masing-masing.
+          <div style={{ fontWeight: 700, color: "#c2185b", marginBottom: 8 }}>
+            Demo Cepat 5 Peran (Klik langsung masuk · Sandi: 123456):
           </div>
           <div className="demo-role-grid">
             {DEMO_ACCOUNTS.map((acc) => (
               <button
-                key={acc.key}
+                key={acc.email}
                 type="button"
-                className={`demo-role-card ${activeDemoKey === acc.key ? "loading" : ""}`}
+                className="demo-role-btn"
                 disabled={isLoading}
-                onClick={() => loginAsDemo(acc)}
+                onClick={() => loginDemo(acc.email)}
               >
-                <span className="demo-role-icon">{acc.icon}</span>
-                <span className="demo-role-text">
-                  <strong>
-                    {activeDemoKey === acc.key ? "Masuk..." : acc.label}
-                  </strong>
-                  <span>{acc.desc}</span>
-                </span>
+                <strong>{acc.label}</strong>
+                <span>{acc.desc}</span>
               </button>
             ))}
           </div>
@@ -241,7 +148,7 @@ export const LogIn: FC = () => {
         <Divider />
         <Link to="/register">
           <Button type="link">
-            Belum punya akun? Daftar dengan OTP Email / SMS
+            Belum punya akun? Daftar di Pasar Arjawinangun
           </Button>
         </Link>
       </div>

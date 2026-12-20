@@ -42,6 +42,7 @@ export interface Product {
   soldCount?: number;
   shopName?: string;
   shopTier?: ShopTier;
+  shopType?: string;
   chatResponseRate?: number;
   chatResponseMinutes?: number;
   isPromoted?: boolean;

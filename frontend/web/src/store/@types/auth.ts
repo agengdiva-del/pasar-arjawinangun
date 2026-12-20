@@ -4,20 +4,20 @@ export interface Auth {
   _id: string;
   name?: string;
   email?: string;
-  phone?: string;
-  isVerified?: boolean;
-  verificationMethod?: "email" | "sms";
   isAdmin: boolean;
   role?: string;
   roles?: string[];
   hasShop?: boolean;
   shopId?: string;
   shopName?: string;
-  shopType?: string;
   shopDescription?: string;
   shopCity?: string;
   shopTier?: string;
+  shopType?: string;
   shopCreatedAt?: string;
+  phone?: string;
+  isVerified?: boolean;
+  verificationMethod?: string;
   token: string;
 }
 

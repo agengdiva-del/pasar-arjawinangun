@@ -27,13 +27,12 @@ import {
   ThunderboltOutlined,
   VideoCameraOutlined,
 } from "@ant-design/icons";
-import { JastipIcon } from "../../components/JastipIcon";
 import * as API from "../../services/api";
 import { useAuth } from "../../hooks";
 import { formatRupiah } from "../../utils/format";
 import { getCustomError } from "../../utils/api-helper";
-
-const SHOP_TYPES = ["UMKM Lokal", "Elektronik", "Kuliner", "Fashion", "Jastip"];
+import { getShopTypeColor, SHOP_TYPES } from "../../utils/roles";
+import { JastipIcon } from "../../components/JastipIcon";
 
 const { TabPane } = Tabs;
 
@@ -95,7 +94,6 @@ export const EcosystemHub: FC = () => {
 
   const [categories, setCategories] = useState<any[]>([]);
   const [shops, setShops] = useState<any[]>([]);
-  const [jastipShops, setJastipShops] = useState<any[]>([]);
   const [services, setServices] = useState<any[]>([]);
   const [vouchers, setVouchers] = useState<any[]>([]);
   const [feed, setFeed] = useState<any[]>([]);
@@ -103,6 +101,7 @@ export const EcosystemHub: FC = () => {
   const [shopQuery, setShopQuery] = useState("");
   const [shopCat, setShopCat] = useState("");
   const [shopType, setShopType] = useState("");
+  const [jastipShops, setJastipShops] = useState<any[]>([]);
 
   const [bookingService, setBookingService] = useState<any>(null);
   const [bookingForm] = Form.useForm();
@@ -266,7 +265,7 @@ export const EcosystemHub: FC = () => {
           </TabPane>
 
           <TabPane tab={`Toko & Pedagang (${shops.length})`} key="toko">
-            <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
               <Input
                 placeholder="Cari nama toko atau blok kios..."
                 value={shopQuery}
@@ -288,22 +287,22 @@ export const EcosystemHub: FC = () => {
                 ))}
               </Select>
             </div>
-            <div className="catalog-cat-strip" style={{ marginBottom: 14 }}>
+            <div className="shop-type-grid" style={{ marginBottom: 14 }}>
               <button
                 type="button"
-                className={`filter-tab-btn ${!shopType ? "active" : ""}`}
+                className={`shop-type-chip ${shopType === "" ? "active" : ""}`}
                 onClick={() => setShopType("")}
               >
                 Semua Jenis
               </button>
-              {SHOP_TYPES.map((t) => (
+              {SHOP_TYPES.map((st) => (
                 <button
-                  key={t}
+                  key={st}
                   type="button"
-                  className={`filter-tab-btn ${shopType === t ? "active" : ""}`}
-                  onClick={() => setShopType(t)}
+                  className={`shop-type-chip ${shopType === st ? "active" : ""}`}
+                  onClick={() => setShopType(st)}
                 >
-                  {t}
+                  {st}
                 </button>
               ))}
             </div>
@@ -329,7 +328,9 @@ export const EcosystemHub: FC = () => {
                         ) : (
                           <Tag>{s.tier || "Reguler"}</Tag>
                         )}
-                        <Tag color="purple">{s.shopType || "UMKM Lokal"}</Tag>
+                        <Tag color={getShopTypeColor(s.shopType)}>
+                          {s.shopType || "UMKM Lokal"}
+                        </Tag>
                         <Tag color="magenta">{s.categoryName}</Tag>
                       </div>
                       <div style={{ fontSize: 12, color: "#666" }}>
@@ -365,14 +366,35 @@ export const EcosystemHub: FC = () => {
             )}
           </TabPane>
 
-          <TabPane
-            tab={
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                <JastipIcon size={16} /> Jastip
-              </span>
-            }
-            key="jastip"
-          >
+          <TabPane tab="Jastip" key="jastip">
+            {jastipShops.length > 0 && (
+              <Card
+                size="small"
+                title={
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <JastipIcon size={18} />
+                    Mitra Toko Jastip Terdaftar ({jastipShops.length})
+                  </span>
+                }
+                style={{ marginBottom: 14, borderColor: "#f8bbd0", background: "#fffafb" }}
+              >
+                <Row gutter={[10, 10]}>
+                  {jastipShops.map((js) => (
+                    <Col xs={24} sm={12} md={8} key={js._id}>
+                      <div className="eco-card" style={{ padding: 10, background: "#fff", borderRadius: 6, border: "1px solid #f0e4e8" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
+                          <strong style={{ fontSize: 13 }}>{js.name}</strong>
+                          <Tag color="gold">Jastip</Tag>
+                        </div>
+                        <div style={{ fontSize: 11.5, color: "#666", marginTop: 4 }}>
+                          <EnvironmentOutlined /> {js.blockLocation}, {js.city}
+                        </div>
+                      </div>
+                    </Col>
+                  ))}
+                </Row>
+              </Card>
+            )}
             <Row gutter={[16, 16]}>
               <Col xs={24} md={10}>
                 <Card
@@ -393,8 +415,8 @@ export const EcosystemHub: FC = () => {
                       background: "#fff0f5",
                       borderColor: "#f8bbd0",
                     }}
-                    message="Pembayaran COD (Bayar di Tempat)"
-                    description="Jasa titip Rp 10.000 (atau Rp 15.000 untuk belanja ≥ Rp 150.000), dibayar tunai bersama harga barang saat tiba."
+                    message="Transaksi COD Langsung (Tanpa Payment Gateway)"
+                    description="Jasa titip Rp 10.000 (atau Rp 15.000 untuk belanja ≥ Rp 150.000), dibayar tunai langsung ke kurir saat barang tiba."
                   />
                   <Form form={jastipForm} layout="vertical" onFinish={handleCreateJastip}>
                     <Form.Item
@@ -490,40 +512,6 @@ export const EcosystemHub: FC = () => {
                     </div>
                   )}
                 </Card>
-
-                {jastipShops.length > 0 && (
-                  <Card
-                    size="small"
-                    title={`Mitra Toko Jastip (${jastipShops.length})`}
-                    style={{ marginTop: 14, borderColor: "#f8bbd0" }}
-                  >
-                    <Row gutter={[10, 10]}>
-                      {jastipShops.map((js) => (
-                        <Col xs={24} sm={12} key={js._id}>
-                          <Card size="small" className="eco-card">
-                            <div style={{ fontWeight: 700, color: "#222" }}>{js.name}</div>
-                            <div style={{ fontSize: 12, color: "#666", marginTop: 2 }}>
-                              <EnvironmentOutlined /> {js.blockLocation}, {js.city}
-                            </div>
-                            <div style={{ marginTop: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                              <Tag color="magenta">{js.shopType || "Jastip"}</Tag>
-                              <Button
-                                size="small"
-                                onClick={() =>
-                                  history.push(
-                                    `/pesan?shop=${encodeURIComponent(js._id)}&shopName=${encodeURIComponent(js.name)}`
-                                  )
-                                }
-                              >
-                                Chat Mitra
-                              </Button>
-                            </div>
-                          </Card>
-                        </Col>
-                      ))}
-                    </Row>
-                  </Card>
-                )}
               </Col>
             </Row>
           </TabPane>

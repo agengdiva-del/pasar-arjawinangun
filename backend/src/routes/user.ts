@@ -5,26 +5,44 @@ import {
   getUserProfile,
   putUpdateUser,
   postRegisterUser,
-  postSendRegistrationOtp,
   getUsers,
   putUpdateUserById,
   deleteUser,
   postOpenOrUpdateShop,
   getPublicShopProfile,
+  getOtpConfig,
+  postRequestOtp,
+  postVerifyOtp,
+  getOtpStatus,
 } from "../controllers/user";
 import { protect, admin } from "../middleware/auth";
 
 export const router: Router = Router();
 
+// @desc     OTP.ID public capability config (never exposes secrets)
+// @route    GET /api/users/otp/config
+// @access   Public
+router.get("/otp/config", asyncHandler(getOtpConfig));
+
+// @desc     Request an OTP via OTP.ID V3
+// @route    POST /api/users/otp/request
+// @access   Public
+router.post("/otp/request", asyncHandler(postRequestOtp));
+
+// @desc     Verify an OTP code via OTP.ID V3
+// @route    POST /api/users/otp/verify
+// @access   Public
+router.post("/otp/verify", asyncHandler(postVerifyOtp));
+
+// @desc     Poll OTP transaction status via OTP.ID V3
+// @route    GET /api/users/otp/:otpId
+// @access   Public
+router.get("/otp/:otpId", asyncHandler(getOtpStatus));
+
 // @desc     Authenticate and Login User
 // @route    POST /api/users/login
 // @access   Public
 router.post("/login", asyncHandler(postAuthUser));
-
-// @desc     Send OTP code via Email or SMS for registration verification
-// @route    POST /api/users/send-otp
-// @access   Public
-router.post("/send-otp", asyncHandler(postSendRegistrationOtp));
 
 // @desc     Authenticate and Register a New User
 // @route    POST /api/users

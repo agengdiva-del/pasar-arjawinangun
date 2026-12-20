@@ -112,10 +112,10 @@ export const Payment: FC<Props> = ({
         }}
         message={
           <strong style={{ color: "#c2185b" }}>
-            Sistem Pembayaran: {COD_PAYMENT_METHOD}
+            {COD_PAYMENT_METHOD} · Tanpa Payment Gateway
           </strong>
         }
-        description="Seluruh transaksi di Pasar Arjawinangun dibayar tunai saat barang tiba di alamat Anda atau saat diambil di kios. Anda dapat menukarkan Poin Saya untuk memotong total tagihan COD."
+        description="Aplikasi Pasar Arjawinangun tidak memproses atau menahan dana pembayaran. Seluruh transaksi dilakukan langsung secara tunai (COD) antara pembeli dan pedagang/kurir. Anda dapat menukarkan Poin Saya untuk potongan tagihan COD."
       />
 
       <div

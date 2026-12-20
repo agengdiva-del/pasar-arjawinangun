@@ -11,15 +11,14 @@ import {
   GiftOutlined,
   LaptopOutlined,
   MobileOutlined,
+  QrcodeOutlined,
   RightOutlined,
-  ScanOutlined,
   ShoppingOutlined,
   SkinOutlined,
   StarOutlined,
   SwapOutlined,
   TagOutlined,
   ThunderboltFilled,
-  WalletOutlined,
 } from "@ant-design/icons";
 
 // Redux
@@ -359,34 +358,32 @@ export const Landing: FC = () => {
       </section>
 
       <div className="page-shell">
-        {/* Overlapping White Wallet / Perk Strip */}
+        {/* Overlapping White QRIS Donation / Info Strip (No Payment Processing) */}
         <section
           className="shopee-wallet-card"
-          aria-label="Ringkasan akun dan pengiriman"
+          aria-label="Donasi pengembangan aplikasi dan info COD"
         >
           <button
             type="button"
             className="wallet-scan-btn"
             onClick={() => history.push("/donasi")}
-            aria-label="Donasi QRIS Pasar Arjawinangun"
-            title="Donasi dengan QRIS"
+            aria-label="Donasi Pengembangan Aplikasi via QRIS"
+            title="Donasi Pengembangan Aplikasi (QRIS)"
           >
-            <ScanOutlined />
+            <QrcodeOutlined />
             <span className="wallet-scan-label">QRIS</span>
           </button>
 
           <button
             type="button"
             className="wallet-metric-item"
-            onClick={() =>
-              history.push(authState.auth ? "/profile?tab=wallet" : "/login")
-            }
+            onClick={() => history.push("/donasi")}
           >
             <span className="wallet-metric-top">
-              <WalletOutlined style={{ color: "#e91e63" }} />
-              <strong>{formatRupiah(coins * 100)}</strong>
+              <QrcodeOutlined style={{ color: "#e91e63" }} />
+              <strong>Donasi</strong>
             </span>
-            <span className="wallet-metric-sub">Nilai Poin (Tukar COD)</span>
+            <span className="wallet-metric-sub">Pengembangan App</span>
           </button>
 
           <button
@@ -398,9 +395,9 @@ export const Landing: FC = () => {
           >
             <span className="wallet-metric-top">
               <StarOutlined style={{ color: "#e5a013" }} />
-              <strong>{coins}</strong>
+              <strong>{coins} Poin</strong>
             </span>
-            <span className="wallet-metric-sub">Koin Saya</span>
+            <span className="wallet-metric-sub">Diskon Tukar COD</span>
           </button>
 
           <button
@@ -412,7 +409,7 @@ export const Landing: FC = () => {
               <SwapOutlined style={{ color: "#e91e63" }} />
               <strong>COD</strong>
             </span>
-            <span className="wallet-metric-sub">Bayar di Tempat</span>
+            <span className="wallet-metric-sub">Bayar Langsung</span>
           </button>
         </section>
 

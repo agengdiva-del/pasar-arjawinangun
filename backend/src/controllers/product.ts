@@ -388,6 +388,7 @@ export const postProduct = async (req: Request, res: Response) => {
     soldCount: 0,
     shopName: resolvedShopName,
     shopTier: resolvedShopTier,
+    shopType: authUser.shopType || "UMKM Lokal",
     chatResponseRate: 96,
     chatResponseMinutes: 5,
     isPromoted,

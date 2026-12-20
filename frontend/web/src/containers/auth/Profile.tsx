@@ -23,7 +23,7 @@ import {
   HeartOutlined,
   LockOutlined,
   MailOutlined,
-  MobileOutlined,
+  QrcodeOutlined,
   SafetyCertificateOutlined,
   ShopOutlined,
   StarOutlined,
@@ -31,7 +31,6 @@ import {
   UserOutlined,
   UserSwitchOutlined,
   VerifiedOutlined,
-  WalletOutlined,
 } from "@ant-design/icons";
 
 // Redux
@@ -57,6 +56,7 @@ import { getCustomError } from "../../utils/api-helper";
 // Custom Hooks
 import { useAuth, useOrder, useProfile } from "../../hooks";
 import { Product } from "../../store/@types";
+import { getRoleLabel, getShopTypeColor } from "../../utils/roles";
 
 const { TabPane } = Tabs;
 
@@ -171,19 +171,24 @@ export const Profile: FC = () => {
       render: (id: string) => `#${id.slice(-6).toUpperCase()}`,
     },
     {
-      title: "Pembayaran",
-      dataIndex: "isPaid",
-      render: (isPaid: boolean) =>
-        isPaid ? <Tag color="green">Lunas</Tag> : <Tag color="red">Belum Bayar</Tag>,
+      title: "Sistem Transaksi",
+      dataIndex: "isDelivered",
+      render: (isDelivered: boolean) =>
+        isDelivered ? (
+          <Tag color="green">COD Selesai</Tag>
+        ) : (
+          <Tag color="magenta">COD Langsung</Tag>
+        ),
     },
     {
       title: "Pengiriman",
       dataIndex: "isDelivered",
+      key: "delivery",
       render: (isDelivered: boolean) =>
         isDelivered ? (
           <Tag color="green">Terkirim</Tag>
         ) : (
-          <Tag color="magenta">Diproses</Tag>
+          <Tag color="blue">Diproses</Tag>
         ),
     },
     {
@@ -224,11 +229,28 @@ export const Profile: FC = () => {
               onBack={() => history.goBack()}
               title="Akun Saya"
               subTitle="Pasar Arjawinangun"
-              tags={roles.map((r) => (
-                <Tag key={r} color="magenta">
-                  {r.toUpperCase()}
-                </Tag>
-              ))}
+              tags={[
+                <Tag key="primary-role" color="magenta">
+                  {getRoleLabel(profile.role || auth?.role)}
+                </Tag>,
+                ...(profile.isVerified
+                  ? [
+                      <Tag key="verified" color="green">
+                        <SafetyCertificateOutlined /> Terverifikasi{" "}
+                        {profile.verificationMethod
+                          ? `(${profile.verificationMethod.toUpperCase()})`
+                          : ""}
+                      </Tag>,
+                    ]
+                  : []),
+                ...(profile.hasShop && profile.shopType
+                  ? [
+                      <Tag key="shop-type" color={getShopTypeColor(profile.shopType)}>
+                        {profile.shopType}
+                      </Tag>,
+                    ]
+                  : []),
+              ]}
             />
 
             <Card
@@ -250,21 +272,12 @@ export const Profile: FC = () => {
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 15, color: "#222" }}>
                     {profile.hasShop
-                      ? `${profile.shopName || "Toko Saya"}${
-                          profile.shopType ? ` · ${profile.shopType}` : ""
-                        }`
-                      : "Hub Peran Ekosistem Pasar Arjawinangun"}
+                      ? profile.shopName || "Toko Saya"
+                      : `Peran Utama: ${getRoleLabel(profile.role || auth?.role)}`}
                   </div>
                   <div style={{ fontSize: 12.5, color: "#666" }}>
-                    {profile.isVerified ? (
-                      <span style={{ color: "#2e7d32", fontWeight: 600 }}>
-                        <SafetyCertificateOutlined /> Terverifikasi{" "}
-                        {profile.verificationMethod === "sms" ? "SMS" : "Email"}
-                      </span>
-                    ) : (
-                      <span>Akses cepat sesuai peran akun Anda</span>
-                    )}
-                    {profile.phone ? ` · ${profile.phone}` : ""}
+                    {profile.phone ? `No. HP: ${profile.phone} · ` : ""}
+                    Transaksi COD langsung — aplikasi tidak menyimpan saldo pembayaran.
                   </div>
                 </div>
               </div>
@@ -295,6 +308,11 @@ export const Profile: FC = () => {
                     </Button>
                   </Link>
                 )}
+                <Link to="/donasi">
+                  <Button>
+                    <QrcodeOutlined /> Donasi QRIS
+                  </Button>
+                </Link>
               </div>
             </Card>
 
@@ -331,21 +349,6 @@ export const Profile: FC = () => {
                   >
                     <Input prefix={<MailOutlined />} placeholder="Email" />
                   </Form.Item>
-                  {profile.phone && (
-                    <div
-                      style={{
-                        marginBottom: 14,
-                        fontSize: 13,
-                        color: "#555",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 6,
-                      }}
-                    >
-                      <MobileOutlined style={{ color: "#e91e63" }} />
-                      <span>No. HP terdaftar: <strong>{profile.phone}</strong></span>
-                    </div>
-                  )}
                   <Form.Item name="password">
                     <Input.Password
                       prefix={<LockOutlined />}
@@ -406,7 +409,7 @@ export const Profile: FC = () => {
               <TabPane
                 tab={
                   <span>
-                    <WalletOutlined /> Poin Saya (COD)
+                    <StarOutlined /> Poin Saya (COD)
                   </span>
                 }
                 key="wallet"

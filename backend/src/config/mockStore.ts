@@ -7,6 +7,8 @@ import {
   buildDemoShops,
   CORE_CATEGORIES,
   EXTRA_ECOSYSTEM_ITEMS,
+  inferShopType,
+  normalizeShopType,
   ShopType,
   UserRole,
 } from "../data/ecosystem";
@@ -47,6 +49,7 @@ export interface MockProduct {
   soldCount: number;
   shopName: string;
   shopTier: ShopTier;
+  shopType?: ShopType;
   chatResponseRate: number;
   chatResponseMinutes: number;
   isPromoted: boolean;
@@ -60,9 +63,6 @@ export interface MockUser {
   _id: string;
   name: string;
   email: string;
-  phone?: string;
-  verificationMethod?: "email" | "sms";
-  isVerified?: boolean;
   password: string;
   isAdmin: boolean;
   role?: UserRole;
@@ -70,11 +70,14 @@ export interface MockUser {
   hasShop?: boolean;
   shopId?: string;
   shopName?: string;
-  shopType?: ShopType;
   shopDescription?: string;
   shopCity?: string;
   shopTier?: ShopTier;
+  shopType?: ShopType;
   shopCreatedAt?: string;
+  phone?: string;
+  isVerified?: boolean;
+  verificationMethod?: string;
   createdAt: string;
 }
 
@@ -130,9 +133,6 @@ const baseUsers: MockUser[] = seedUsers.map((u, idx) => ({
   _id: `61000000000000000000${String(idx + 1).padStart(4, "0")}`,
   name: u.name,
   email: u.email,
-  phone: idx === 0 ? "081200000001" : `08120000${String(1000 + idx)}`,
-  verificationMethod: "email" as const,
-  isVerified: true,
   password: u.password,
   isAdmin: Boolean(u.isAdmin),
   role: u.isAdmin ? "admin" : "buyer",
@@ -140,13 +140,13 @@ const baseUsers: MockUser[] = seedUsers.map((u, idx) => ({
   hasShop: idx === 0,
   shopId: idx === 0 ? "shop-01" : undefined,
   shopName: idx === 0 ? "Toko Pasar Arjawinangun" : "",
-  shopType: idx === 0 ? ("Fashion" as ShopType) : undefined,
   shopDescription:
     idx === 0
       ? "Pusat produk unggulan lokal Cirebon & Arjawinangun: batik, sepatu, kuliner, dan elektronik."
       : "",
   shopCity: "Arjawinangun, Kab. Cirebon",
   shopTier: idx === 0 ? "Mall" : "Star",
+  shopType: idx === 0 ? "UMKM Lokal" : undefined,
   shopCreatedAt:
     idx === 0 ? new Date(Date.now() - 30 * 86400000).toISOString() : undefined,
   createdAt: new Date(Date.now() - (idx + 2) * 86400000).toISOString(),
@@ -157,9 +157,6 @@ const extraRoleUsers: MockUser[] = [
     _id: "610000000000000000000008",
     name: "Siti Rahma (Pembeli)",
     email: "pembeli@pasar.id",
-    phone: "081200000008",
-    verificationMethod: "email",
-    isVerified: true,
     password: demoPasswordHash,
     isAdmin: false,
     role: "buyer",
@@ -174,9 +171,6 @@ const extraRoleUsers: MockUser[] = [
     _id: "610000000000000000000009",
     name: "Hj. Aminah (Pedagang)",
     email: "pedagang@pasar.id",
-    phone: "081200000009",
-    verificationMethod: "sms",
-    isVerified: true,
     password: demoPasswordHash,
     isAdmin: false,
     role: "seller",
@@ -184,10 +178,10 @@ const extraRoleUsers: MockUser[] = [
     hasShop: true,
     shopId: "shop-05",
     shopName: "Kios Sayur Segar Bu Hj. Aminah",
-    shopType: "UMKM Lokal",
     shopDescription: "Sayur segar, cabai, bawang, dan bumbu dapur langsung dari petani lokal Arjawinangun.",
     shopCity: "Los B-01, Pasar Arjawinangun",
     shopTier: "Star+",
+    shopType: "UMKM Lokal",
     shopCreatedAt: new Date(Date.now() - 60 * 86400000).toISOString(),
     createdAt: new Date(Date.now() - 60 * 86400000).toISOString(),
   },
@@ -195,9 +189,6 @@ const extraRoleUsers: MockUser[] = [
     _id: "610000000000000000000010",
     name: "Rizky Pratama (Kurir)",
     email: "kurir@pasar.id",
-    phone: "081200000010",
-    verificationMethod: "sms",
-    isVerified: true,
     password: demoPasswordHash,
     isAdmin: false,
     role: "courier",
@@ -212,9 +203,6 @@ const extraRoleUsers: MockUser[] = [
     _id: "610000000000000000000011",
     name: "Kang Slamet (Penyedia Jasa)",
     email: "jasa@pasar.id",
-    phone: "081200000011",
-    verificationMethod: "email",
-    isVerified: true,
     password: demoPasswordHash,
     isAdmin: false,
     role: "provider",
@@ -389,6 +377,10 @@ const baseProducts: MockProduct[] = seedProducts.map((p, idx) => {
     soldCount: p.soldCount || 0,
     shopName: p.shopName || "Toko Pasar Arjawinangun",
     shopTier: p.shopTier || "Star",
+    shopType: inferShopType(
+      `${p.shopName || ""} ${p.name || ""}`,
+      lowerCat
+    ),
     chatResponseRate: p.chatResponseRate ?? 95,
     chatResponseMinutes: p.chatResponseMinutes ?? 8,
     isPromoted: Boolean(p.isPromoted),
@@ -446,6 +438,7 @@ for (const group of EXTRA_ECOSYSTEM_ITEMS) {
       soldCount: 15 + ((extraIdx * 17) % 340),
       shopName: shop.name,
       shopTier: shop.tier,
+      shopType: shop.shopType,
       chatResponseRate: shop.chatResponseRate,
       chatResponseMinutes: 4 + (extraIdx % 10),
       isPromoted: extraIdx % 9 === 0,
@@ -599,7 +592,16 @@ function hydrateStoreFromDisk() {
     }
 
     if (hasExpandedProducts) {
-      mockProducts.splice(0, mockProducts.length, ...parsed.products);
+      mockProducts.splice(
+        0,
+        mockProducts.length,
+        ...parsed.products.map((p: MockProduct) => ({
+          ...p,
+          shopType:
+            normalizeShopType(p.shopType) ||
+            inferShopType(`${p.shopName || ""} ${p.name || ""}`, p.category || p.categorySlug || ""),
+        }))
+      );
       seedDefaultFlashSales();
     }
     if (Array.isArray(parsed.orders) && parsed.orders.length >= 20) {

@@ -20,21 +20,17 @@ import {
 } from "antd";
 import {
   CheckCircleOutlined,
-  CoffeeOutlined,
   DeleteOutlined,
   EditOutlined,
   EnvironmentOutlined,
   EyeOutlined,
-  LaptopOutlined,
   PlusOutlined,
   RocketOutlined,
   SettingOutlined,
   ShopOutlined,
   ShoppingOutlined,
-  SkinOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
-import { JastipIcon } from "../../components/JastipIcon";
 import * as API from "../../services/api";
 import { useAuth, useProfile } from "../../hooks";
 import {
@@ -47,40 +43,30 @@ import { Loading } from "../../components/Loading";
 import { SellerProductModal } from "./SellerProductModal";
 import { getCustomError } from "../../utils/api-helper";
 import { formatRupiah, getFallbackImage } from "../../utils/format";
+import { SHOP_TYPES, ShopType } from "../../utils/roles";
 
-const { TabPane } = Tabs;
-
-const SHOP_TYPE_OPTIONS = [
-  { value: "UMKM Lokal", label: "UMKM Lokal", desc: "Sembako, sayur, kriya & umum", icon: <ShopOutlined /> },
-  { value: "Elektronik", label: "Elektronik", desc: "HP, audio, aksesori & servis", icon: <LaptopOutlined /> },
-  { value: "Kuliner", label: "Kuliner", desc: "Makanan khas, minuman & jajanan", icon: <CoffeeOutlined /> },
-  { value: "Fashion", label: "Fashion", desc: "Batik, busana, sepatu & tas", icon: <SkinOutlined /> },
-  { value: "Jastip", label: "Jastip", desc: "Jasa titip belanja los pasar", icon: <JastipIcon size={18} /> },
-];
-
-const ShopTypePicker: FC<{ value?: string; onChange?: (val: string) => void }> = ({
-  value = "UMKM Lokal",
-  onChange,
-}) => (
-  <div className="shop-type-grid" role="radiogroup" aria-label="Jenis Toko">
-    {SHOP_TYPE_OPTIONS.map((opt) => (
-      <button
-        key={opt.value}
-        type="button"
-        role="radio"
-        aria-checked={value === opt.value}
-        className={`shop-type-option ${value === opt.value ? "active" : ""}`}
-        onClick={() => onChange && onChange(opt.value)}
-      >
-        <span className="shop-type-icon">{opt.icon}</span>
-        <span className="shop-type-text">
-          <strong>{opt.label}</strong>
-          <span>{opt.desc}</span>
-        </span>
-      </button>
-    ))}
+const ShopTypePicker: FC<{
+  value?: string;
+  onChange?: (val: ShopType) => void;
+}> = ({ value = "UMKM Lokal", onChange }) => (
+  <div className="shop-type-grid">
+    {SHOP_TYPES.map((type) => {
+      const active = value === type;
+      return (
+        <button
+          key={type}
+          type="button"
+          className={`shop-type-chip ${active ? "active" : ""}`}
+          onClick={() => onChange?.(type)}
+        >
+          {type}
+        </button>
+      );
+    })}
   </div>
 );
+
+const { TabPane } = Tabs;
 
 interface SellerOrderRow {
   _id: string;
@@ -131,7 +117,7 @@ export const SellerCenter: FC = () => {
   const shopCity =
     profile?.shopCity || auth?.shopCity || "Arjawinangun, Kab. Cirebon";
   const shopTier = profile?.shopTier || auth?.shopTier || "Star";
-  const shopType = profile?.shopType || auth?.shopType || "UMKM Lokal";
+  const shopType = (profile?.shopType || auth?.shopType || "UMKM Lokal") as ShopType;
 
   useEffect(() => {
     if (auth && (!profile || profile._id !== auth._id)) {
@@ -173,7 +159,7 @@ export const SellerCenter: FC = () => {
         shopName: String(values.shopName || "").trim(),
         shopDescription: String(values.shopDescription || "").trim(),
         shopCity: String(values.shopCity || "").trim(),
-        shopType: String(values.shopType || "UMKM Lokal").trim(),
+        shopType: values.shopType || "UMKM Lokal",
       });
       const updatedUser = res?.data?.user;
       if (updatedUser) {
@@ -319,18 +305,11 @@ export const SellerCenter: FC = () => {
                 initialValues={{
                   shopName: auth.name ? `Toko ${auth.name.split(" ")[0]}` : "",
                   shopCity: "Arjawinangun, Kab. Cirebon",
-                  shopDescription: "",
                   shopType: "UMKM Lokal",
+                  shopDescription: "",
                 }}
                 onFinish={(vals) => handleOpenOrUpdateShop(vals, false)}
               >
-                <Form.Item
-                  label="Pilih Jenis Toko"
-                  name="shopType"
-                  rules={[{ required: true, message: "Pilih salah satu jenis toko" }]}
-                >
-                  <ShopTypePicker />
-                </Form.Item>
                 <Form.Item
                   label="Nama Toko"
                   name="shopName"
@@ -345,6 +324,14 @@ export const SellerCenter: FC = () => {
                     placeholder="Contoh: Kios Batik Arjawinangun"
                     size="large"
                   />
+                </Form.Item>
+
+                <Form.Item
+                  label="Jenis Toko"
+                  name="shopType"
+                  rules={[{ required: true, message: "Pilih jenis toko" }]}
+                >
+                  <ShopTypePicker />
                 </Form.Item>
 
                 <Form.Item
@@ -563,10 +550,8 @@ export const SellerCenter: FC = () => {
       key: "status",
       render: (row: SellerOrderRow) => (
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-          <Tag color={row.isPaid ? "green" : "magenta"}>
-            {row.isPaid ? "Lunas (COD)" : "COD (Bayar di Tempat)"}
-          </Tag>
-          <Tag color={row.isDelivered ? "blue" : "default"}>
+          <Tag color="magenta">COD Langsung</Tag>
+          <Tag color={row.isDelivered ? "green" : "blue"}>
             {row.isDelivered ? "Terkirim" : "Perlu Dikirim"}
           </Tag>
         </div>
@@ -656,8 +641,8 @@ export const SellerCenter: FC = () => {
               editShopForm.setFieldsValue({
                 shopName,
                 shopCity,
-                shopDescription,
                 shopType,
+                shopDescription,
               });
               setEditShopOpen(true);
             }}
@@ -806,18 +791,18 @@ export const SellerCenter: FC = () => {
             <Input prefix={<ShopOutlined />} />
           </Form.Item>
           <Form.Item
-            label="Kota / Lokasi"
-            name="shopCity"
-            rules={[{ required: true, message: "Lokasi wajib diisi" }]}
-          >
-            <Input prefix={<EnvironmentOutlined />} />
-          </Form.Item>
-          <Form.Item
             label="Jenis Toko"
             name="shopType"
             rules={[{ required: true, message: "Pilih jenis toko" }]}
           >
             <ShopTypePicker />
+          </Form.Item>
+          <Form.Item
+            label="Kota / Lokasi"
+            name="shopCity"
+            rules={[{ required: true, message: "Lokasi wajib diisi" }]}
+          >
+            <Input prefix={<EnvironmentOutlined />} />
           </Form.Item>
           <Form.Item label="Deskripsi Toko" name="shopDescription">
             <Input.TextArea rows={3} maxLength={500} />

@@ -5,46 +5,53 @@ interface JastipIconProps {
   className?: string;
 }
 
+/**
+ * Custom Jastip emblem: shopping bag with expressive courier speed arrow & motion trails.
+ */
 export const JastipIcon: FC<JastipIconProps> = ({ size = 24, className }) => (
   <svg
     width={size}
     height={size}
-    viewBox="0 0 24 24"
+    viewBox="0 0 32 32"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
     className={className}
     aria-hidden="true"
   >
-    {/* Shopping tote body */}
+    {/* Motion lines */}
     <path
-      d="M5 8.5H19L17.9 19.2C17.8 20.2 16.95 21 15.95 21H8.05C7.05 21 6.2 20.2 6.1 19.2L5 8.5Z"
-      fill="currentColor"
-      fillOpacity="0.14"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinejoin="round"
+      d="M2.5 14H6.5M1.5 19H5.5M3.5 24H6.5"
+      stroke="#e91e63"
+      strokeWidth="2"
+      strokeLinecap="round"
     />
     {/* Bag handle */}
     <path
-      d="M8.8 8.5V6.6C8.8 4.83 10.23 3.4 12 3.4C13.77 3.4 15.2 4.83 15.2 6.6V8.5"
-      stroke="currentColor"
-      strokeWidth="1.8"
+      d="M12.5 11.5V8.8C12.5 6.4 14.4 4.5 16.8 4.5H19.2C21.6 4.5 23.5 6.4 23.5 8.8V11.5"
+      stroke="#c2185b"
+      strokeWidth="2.2"
       strokeLinecap="round"
     />
-    {/* Quick-send courier arrow inside bag */}
+    {/* Shopping bag body */}
     <path
-      d="M9.5 14.5H14.5M14.5 14.5L12.3 12.3M14.5 14.5L12.3 16.7"
-      stroke="currentColor"
-      strokeWidth="1.9"
+      d="M9 11.5H27L25.6 25.5C25.4 27 24.1 28 22.6 28H13.4C11.9 28 10.6 27 10.4 25.5L9 11.5Z"
+      fill="#e91e63"
+    />
+    {/* Top fold highlight */}
+    <path
+      d="M9.4 14.2H26.6"
+      stroke="#f8bbd0"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+      opacity="0.65"
+    />
+    {/* Golden express arrow */}
+    <path
+      d="M13.5 20.5H21.2M21.2 20.5L18.2 17.5M21.2 20.5L18.2 23.5"
+      stroke="#ffd839"
+      strokeWidth="2.4"
       strokeLinecap="round"
       strokeLinejoin="round"
-    />
-    {/* Speed motion lines */}
-    <path
-      d="M2.2 12.5H3.8M1.6 15.5H3.6"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
     />
   </svg>
 );
