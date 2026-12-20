@@ -7,6 +7,7 @@ import {
   buildDemoShops,
   CORE_CATEGORIES,
   EXTRA_ECOSYSTEM_ITEMS,
+  ShopType,
   UserRole,
 } from "../data/ecosystem";
 import { ShopTier } from "../@types/Product";
@@ -59,6 +60,9 @@ export interface MockUser {
   _id: string;
   name: string;
   email: string;
+  phone?: string;
+  verificationMethod?: "email" | "sms";
+  isVerified?: boolean;
   password: string;
   isAdmin: boolean;
   role?: UserRole;
@@ -66,6 +70,7 @@ export interface MockUser {
   hasShop?: boolean;
   shopId?: string;
   shopName?: string;
+  shopType?: ShopType;
   shopDescription?: string;
   shopCity?: string;
   shopTier?: ShopTier;
@@ -125,6 +130,9 @@ const baseUsers: MockUser[] = seedUsers.map((u, idx) => ({
   _id: `61000000000000000000${String(idx + 1).padStart(4, "0")}`,
   name: u.name,
   email: u.email,
+  phone: idx === 0 ? "081200000001" : `08120000${String(1000 + idx)}`,
+  verificationMethod: "email" as const,
+  isVerified: true,
   password: u.password,
   isAdmin: Boolean(u.isAdmin),
   role: u.isAdmin ? "admin" : "buyer",
@@ -132,6 +140,7 @@ const baseUsers: MockUser[] = seedUsers.map((u, idx) => ({
   hasShop: idx === 0,
   shopId: idx === 0 ? "shop-01" : undefined,
   shopName: idx === 0 ? "Toko Pasar Arjawinangun" : "",
+  shopType: idx === 0 ? ("Fashion" as ShopType) : undefined,
   shopDescription:
     idx === 0
       ? "Pusat produk unggulan lokal Cirebon & Arjawinangun: batik, sepatu, kuliner, dan elektronik."
@@ -148,6 +157,9 @@ const extraRoleUsers: MockUser[] = [
     _id: "610000000000000000000008",
     name: "Siti Rahma (Pembeli)",
     email: "pembeli@pasar.id",
+    phone: "081200000008",
+    verificationMethod: "email",
+    isVerified: true,
     password: demoPasswordHash,
     isAdmin: false,
     role: "buyer",
@@ -162,6 +174,9 @@ const extraRoleUsers: MockUser[] = [
     _id: "610000000000000000000009",
     name: "Hj. Aminah (Pedagang)",
     email: "pedagang@pasar.id",
+    phone: "081200000009",
+    verificationMethod: "sms",
+    isVerified: true,
     password: demoPasswordHash,
     isAdmin: false,
     role: "seller",
@@ -169,6 +184,7 @@ const extraRoleUsers: MockUser[] = [
     hasShop: true,
     shopId: "shop-05",
     shopName: "Kios Sayur Segar Bu Hj. Aminah",
+    shopType: "UMKM Lokal",
     shopDescription: "Sayur segar, cabai, bawang, dan bumbu dapur langsung dari petani lokal Arjawinangun.",
     shopCity: "Los B-01, Pasar Arjawinangun",
     shopTier: "Star+",
@@ -179,6 +195,9 @@ const extraRoleUsers: MockUser[] = [
     _id: "610000000000000000000010",
     name: "Rizky Pratama (Kurir)",
     email: "kurir@pasar.id",
+    phone: "081200000010",
+    verificationMethod: "sms",
+    isVerified: true,
     password: demoPasswordHash,
     isAdmin: false,
     role: "courier",
@@ -193,6 +212,9 @@ const extraRoleUsers: MockUser[] = [
     _id: "610000000000000000000011",
     name: "Kang Slamet (Penyedia Jasa)",
     email: "jasa@pasar.id",
+    phone: "081200000011",
+    verificationMethod: "email",
+    isVerified: true,
     password: demoPasswordHash,
     isAdmin: false,
     role: "provider",

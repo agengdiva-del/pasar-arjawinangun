@@ -23,11 +23,14 @@ import {
   HeartOutlined,
   LockOutlined,
   MailOutlined,
+  MobileOutlined,
+  SafetyCertificateOutlined,
   ShopOutlined,
   StarOutlined,
   ThunderboltOutlined,
   UserOutlined,
   UserSwitchOutlined,
+  VerifiedOutlined,
   WalletOutlined,
 } from "@ant-design/icons";
 
@@ -247,11 +250,21 @@ export const Profile: FC = () => {
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 15, color: "#222" }}>
                     {profile.hasShop
-                      ? profile.shopName || "Toko Saya"
+                      ? `${profile.shopName || "Toko Saya"}${
+                          profile.shopType ? ` · ${profile.shopType}` : ""
+                        }`
                       : "Hub Peran Ekosistem Pasar Arjawinangun"}
                   </div>
                   <div style={{ fontSize: 12.5, color: "#666" }}>
-                    Akses cepat dashboard penjual, kurir lokal, dan penyedia jasa sesuai peran akun Anda.
+                    {profile.isVerified ? (
+                      <span style={{ color: "#2e7d32", fontWeight: 600 }}>
+                        <SafetyCertificateOutlined /> Terverifikasi{" "}
+                        {profile.verificationMethod === "sms" ? "SMS" : "Email"}
+                      </span>
+                    ) : (
+                      <span>Akses cepat sesuai peran akun Anda</span>
+                    )}
+                    {profile.phone ? ` · ${profile.phone}` : ""}
                   </div>
                 </div>
               </div>
@@ -272,6 +285,13 @@ export const Profile: FC = () => {
                   <Link to="/jasa-saya">
                     <Button>
                       <ThunderboltOutlined /> Dashboard Jasa
+                    </Button>
+                  </Link>
+                )}
+                {auth?.isAdmin && (
+                  <Link to="/adminpanel">
+                    <Button>
+                      <VerifiedOutlined /> Panel Admin
                     </Button>
                   </Link>
                 )}
@@ -311,6 +331,21 @@ export const Profile: FC = () => {
                   >
                     <Input prefix={<MailOutlined />} placeholder="Email" />
                   </Form.Item>
+                  {profile.phone && (
+                    <div
+                      style={{
+                        marginBottom: 14,
+                        fontSize: 13,
+                        color: "#555",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 6,
+                      }}
+                    >
+                      <MobileOutlined style={{ color: "#e91e63" }} />
+                      <span>No. HP terdaftar: <strong>{profile.phone}</strong></span>
+                    </div>
+                  )}
                   <Form.Item name="password">
                     <Input.Password
                       prefix={<LockOutlined />}

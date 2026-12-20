@@ -2,6 +2,55 @@ import { ShopTier } from "../@types/Product";
 
 export type UserRole = "buyer" | "seller" | "courier" | "provider" | "admin";
 
+export const SHOP_TYPES = [
+  "UMKM Lokal",
+  "Elektronik",
+  "Kuliner",
+  "Fashion",
+  "Jastip",
+] as const;
+
+export type ShopType = typeof SHOP_TYPES[number];
+
+export function normalizeShopType(raw: unknown): ShopType {
+  const val = String(raw || "").trim().toLowerCase();
+  if (val === "elektronik" || val === "electronic") return "Elektronik";
+  if (val === "kuliner" || val === "jajanan-kuliner" || val === "makanan") return "Kuliner";
+  if (val === "fashion" || val === "batik" || val === "sepatu") return "Fashion";
+  if (val === "jastip" || val === "jasa-titip" || val === "jasa titip") return "Jastip";
+  return "UMKM Lokal";
+}
+
+export function shopTypeToCategory(shopType: ShopType): { slug: string; name: string } {
+  switch (shopType) {
+    case "Elektronik":
+      return { slug: "kebutuhan-rumah", name: "Elektronik & Rumah" };
+    case "Kuliner":
+      return { slug: "jajanan-kuliner", name: "Jajanan & Kuliner" };
+    case "Fashion":
+      return { slug: "jasa", name: "Fashion & Batik" };
+    case "Jastip":
+      return { slug: "jasa", name: "Jastip" };
+    default:
+      return { slug: "sayur-bumbu", name: "UMKM Lokal" };
+  }
+}
+
+export function inferShopType(name: string, catSlug: string): ShopType {
+  const n = name.toLowerCase();
+  if (n.includes("jastip") || n.includes("titip")) return "Jastip";
+  if (n.includes("soundcore") || n.includes("elektronik") || n.includes("audio") || n.includes("bursa barang second")) {
+    return "Elektronik";
+  }
+  if (n.includes("batik") || n.includes("aerostreet") || n.includes("sepatu") || n.includes("fashion") || n.includes("barbershop")) {
+    return "Fashion";
+  }
+  if (catSlug === "jajanan-kuliner" || n.includes("kopi") || n.includes("oleh-oleh") || n.includes("kuliner")) {
+    return "Kuliner";
+  }
+  return "UMKM Lokal";
+}
+
 export interface CategorySeed {
   slug: string;
   name: string;
@@ -119,6 +168,7 @@ export interface ShopSeed {
   city: string;
   blockLocation: string;
   tier: ShopTier;
+  shopType?: ShopType;
   categorySlug: string;
   categoryName: string;
   isOpen: boolean;
@@ -176,6 +226,7 @@ export function buildDemoShops(): ShopSeed[] {
       city: idx % 5 === 0 ? "Tegalgubug, Arjawinangun" : "Arjawinangun, Kab. Cirebon",
       blockLocation: s.block,
       tier: s.tier,
+      shopType: idx === 17 ? "Jastip" : inferShopType(s.name, s.catSlug),
       categorySlug: cat.slug,
       categoryName: cat.name,
       isOpen: idx !== 27,

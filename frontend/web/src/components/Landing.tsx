@@ -6,7 +6,6 @@ import { Link, useHistory } from "react-router-dom";
 // UI Library
 import { Button, Empty, Select, message } from "antd";
 import {
-  AppstoreOutlined,
   CoffeeOutlined,
   CrownOutlined,
   GiftOutlined,
@@ -29,6 +28,7 @@ import { getProductListRequest } from "../store/actions/actions";
 // Custom Components
 import { CardItem } from "./CardItem";
 import { Loading } from "./Loading";
+import { JastipIcon } from "./JastipIcon";
 
 // Custom Hooks
 import { useAuth, useProductList } from "../hooks";
@@ -302,7 +302,7 @@ export const Landing: FC = () => {
     {
       id: "jastip",
       label: "Jastip",
-      icon: <AppstoreOutlined />,
+      icon: <JastipIcon size={24} />,
       color: "#e91e63",
       active: false,
       onClick: () => history.push("/jelajah?tab=jastip"),
@@ -367,10 +367,12 @@ export const Landing: FC = () => {
           <button
             type="button"
             className="wallet-scan-btn"
-            onClick={() => history.push("/jelajah")}
-            aria-label="Jelajahi 14 kategori dan jasa"
+            onClick={() => history.push("/donasi")}
+            aria-label="Donasi QRIS Pasar Arjawinangun"
+            title="Donasi dengan QRIS"
           >
             <ScanOutlined />
+            <span className="wallet-scan-label">QRIS</span>
           </button>
 
           <button

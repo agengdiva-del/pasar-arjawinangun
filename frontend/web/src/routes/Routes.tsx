@@ -28,6 +28,7 @@ import { EcosystemHub } from "../containers/ecosystem/EcosystemHub";
 import { MessagesNotifications } from "../containers/ecosystem/MessagesNotifications";
 import { CourierDashboard } from "../containers/ecosystem/CourierDashboard";
 import { ProviderDashboard } from "../containers/ecosystem/ProviderDashboard";
+import { Donasi } from "../containers/ecosystem/Donasi";
 
 // Custom Component
 import { Landing } from "../components/Landing";
@@ -44,6 +45,7 @@ export const Routes: FC = () => {
       <Route exact path="/pesan" component={MessagesNotifications} />
       <Route exact path="/kurir" component={CourierDashboard} />
       <Route exact path="/jasa-saya" component={ProviderDashboard} />
+      <Route exact path="/donasi" component={Donasi} />
       <Route exact path="/toko-saya" component={SellerCenter} />
       <Route path="/toko/:id" component={ShopPage} />
       <Route path="/search/:keyword?" component={Search} />

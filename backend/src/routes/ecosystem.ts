@@ -10,6 +10,7 @@ import {
   claimDailyCheckIn,
   createBooking,
   createDispute,
+  createDonation,
   createFeedPost,
   createJastipRequest,
   getAdminOverview,
@@ -17,6 +18,7 @@ import {
   getCategories,
   getConversations,
   getCourierTasks,
+  getDonations,
   getEcosystemStatus,
   getFavorites,
   getFeed,
@@ -47,6 +49,8 @@ router.get("/shops", getShops);
 router.get("/services", getServices);
 router.get("/vouchers", getVouchers);
 router.get("/feed", getFeed);
+router.get("/donations", getDonations);
+router.post("/donations", asyncHandler(createDonation));
 router.post("/payments/webhook", handlePaymentWebhook);
 
 // Authenticated buyer / shared

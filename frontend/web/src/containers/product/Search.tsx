@@ -20,7 +20,12 @@ import { CardItem } from "../../components/CardItem";
 
 // Custom Hooks
 import { useAuth, useProductList } from "../../hooks";
-import { fetchCategories, fetchFavorites, toggleFavoriteApi } from "../../services/api";
+import {
+  fetchCategories,
+  fetchFavorites,
+  fetchShops,
+  toggleFavoriteApi,
+} from "../../services/api";
 
 interface SearchParams {
   keyword?: string;
@@ -29,6 +34,7 @@ interface SearchParams {
 type SortOption = "default" | "bestseller" | "price-asc" | "price-desc" | "rating";
 
 const SIZE_FILTERS = ["", "38", "39", "40", "41", "42", "43", "S", "M", "L", "XL"];
+const SHOP_TYPES = ["UMKM Lokal", "Elektronik", "Kuliner", "Fashion", "Jastip"];
 const PAGE_SIZE = 18;
 
 export const Search: FC = () => {
@@ -49,6 +55,8 @@ export const Search: FC = () => {
   const [maxPrice, setMaxPrice] = useState<number | null>(null);
   const [mallOnly, setMallOnly] = useState<boolean>(queryFilter === "mall");
   const [flashSaleOnly, setFlashSaleOnly] = useState<boolean>(queryFilter === "flashsale");
+  const [shopTypeFilter, setShopTypeFilter] = useState<string>("");
+  const [matchedShops, setMatchedShops] = useState<Array<{ _id: string; name: string }>>([]);
   const [favIds, setFavIds] = useState<string[]>([]);
 
   const { productList } = useProductList();
@@ -67,6 +75,18 @@ export const Search: FC = () => {
       )
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!shopTypeFilter) {
+      setMatchedShops([]);
+      return;
+    }
+    fetchShops("", "", shopTypeFilter)
+      .then((res: any) =>
+        setMatchedShops(Array.isArray(res?.data) ? res.data : [])
+      )
+      .catch(() => setMatchedShops([]));
+  }, [shopTypeFilter]);
 
   useEffect(() => {
     if (!authState.auth) {
@@ -110,9 +130,23 @@ export const Search: FC = () => {
 
   const sortedProducts = useMemo(() => {
     const safeProducts = Array.isArray(products) ? products : [];
+    const matchedIds = new Set(matchedShops.map((s) => String(s._id)));
+    const matchedNames = new Set(
+      matchedShops.map((s) => String(s.name || "").toLowerCase())
+    );
     const filtered = safeProducts.filter((item) => {
       if (mallOnly && item.shopTier !== "Mall") return false;
       if (flashSaleOnly && !item.flashSaleActive) return false;
+      if (shopTypeFilter) {
+        const shopMatch =
+          (item.shopId && matchedIds.has(String(item.shopId))) ||
+          (item.shopName && matchedNames.has(String(item.shopName).toLowerCase()));
+        const catMatch =
+          (shopTypeFilter === "Elektronik" && (item.category || "").toLowerCase().includes("elektronik")) ||
+          (shopTypeFilter === "Kuliner" && (item.category || "").toLowerCase().includes("kuliner")) ||
+          (shopTypeFilter === "Fashion" && (item.category || "").toLowerCase().includes("fashion"));
+        if (!shopMatch && !catMatch) return false;
+      }
       if (minRating > 0 && Number(item.rating || 0) < minRating) return false;
       if (maxPrice !== null && maxPrice > 0 && Number(item.price) > maxPrice) return false;
       if (sizeFilter) {
@@ -136,7 +170,17 @@ export const Search: FC = () => {
       return [...filtered].sort((a, b) => (b.rating || 0) - (a.rating || 0));
     }
     return filtered;
-  }, [products, sortBy, minRating, maxPrice, sizeFilter, mallOnly, flashSaleOnly]);
+  }, [
+    products,
+    sortBy,
+    minRating,
+    maxPrice,
+    sizeFilter,
+    mallOnly,
+    flashSaleOnly,
+    shopTypeFilter,
+    matchedShops,
+  ]);
 
   const pageItems = sortedProducts.slice(offset, offset + PAGE_SIZE);
 
@@ -159,6 +203,7 @@ export const Search: FC = () => {
     setMaxPrice(null);
     setMallOnly(false);
     setFlashSaleOnly(false);
+    setShopTypeFilter("");
     setSortBy("default");
     setOffset(0);
     if (decodedKeyword || queryFilter) {
@@ -172,7 +217,8 @@ export const Search: FC = () => {
     (minRating > 0 ? 1 : 0) +
     (maxPrice !== null && maxPrice > 0 ? 1 : 0) +
     (mallOnly ? 1 : 0) +
-    (flashSaleOnly ? 1 : 0);
+    (flashSaleOnly ? 1 : 0) +
+    (shopTypeFilter ? 1 : 0);
 
   return (
     <div className="page-shell">
@@ -270,6 +316,35 @@ export const Search: FC = () => {
                   </button>
                 );
               })}
+            </div>
+
+            <div style={{ fontWeight: 700, fontSize: 13, color: "#c2185b", marginBottom: 8 }}>
+              Jenis Toko
+            </div>
+            <div className="catalog-cat-strip" style={{ marginBottom: 12 }}>
+              <button
+                type="button"
+                className={`filter-tab-btn ${!shopTypeFilter ? "active" : ""}`}
+                onClick={() => {
+                  setShopTypeFilter("");
+                  setOffset(0);
+                }}
+              >
+                Semua Jenis
+              </button>
+              {SHOP_TYPES.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  className={`filter-tab-btn ${shopTypeFilter === t ? "active" : ""}`}
+                  onClick={() => {
+                    setShopTypeFilter(t);
+                    setOffset(0);
+                  }}
+                >
+                  {t}
+                </button>
+              ))}
             </div>
 
             <div

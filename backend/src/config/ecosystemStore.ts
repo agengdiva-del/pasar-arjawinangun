@@ -9,6 +9,8 @@ import {
   DEMO_SERVICES,
   DEMO_VOUCHERS,
   FeedItemSeed,
+  inferShopType,
+  normalizeShopType,
   ServiceSeed,
   ShopSeed,
   VoucherSeed,
@@ -119,12 +121,23 @@ export interface JastipRequest {
   createdAt: string;
 }
 
+export interface DonationRecord {
+  _id: string;
+  program: string;
+  donorName: string;
+  amount: number;
+  message?: string;
+  method: "QRIS (Simulasi)";
+  createdAt: string;
+}
+
 export interface EcosystemState {
   shops: ShopSeed[];
   couriers: CourierSeed[];
   services: ServiceSeed[];
   serviceBookings: ServiceBooking[];
   jastipRequests: JastipRequest[];
+  donations: DonationRecord[];
   vouchers: VoucherSeed[];
   feedItems: FeedItemSeed[];
   favorites: Record<string, string[]>;
@@ -305,6 +318,35 @@ export const ecosystemState: EcosystemState = {
       createdAt: new Date(Date.now() - 3600000 * 8).toISOString(),
     },
   ],
+  donations: [
+    {
+      _id: "don-001",
+      program: "Santunan Anak Yatim Arjawinangun",
+      donorName: "Hamba Allah",
+      amount: 50000,
+      message: "Semoga berkah untuk anak-anak sekitar pasar.",
+      method: "QRIS (Simulasi)",
+      createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
+    },
+    {
+      _id: "don-002",
+      program: "Bantuan Gerobak & Modal UMKM",
+      donorName: "Hj. Aminah",
+      amount: 100000,
+      message: "Maju terus pedagang Pasar Arjawinangun.",
+      method: "QRIS (Simulasi)",
+      createdAt: new Date(Date.now() - 86400000).toISOString(),
+    },
+    {
+      _id: "don-003",
+      program: "Musala & Kebersihan Pasar",
+      donorName: "Warga Jungjang",
+      amount: 25000,
+      message: "Untuk kebersihan dan kenyamanan bersama.",
+      method: "QRIS (Simulasi)",
+      createdAt: new Date(Date.now() - 3600000 * 6).toISOString(),
+    },
+  ],
   vouchers: [...DEMO_VOUCHERS],
   feedItems: [...DEMO_FEED_ITEMS],
   favorites: {
@@ -361,8 +403,13 @@ function hydrateEcosystemFromDisk() {
     if (!raw) return;
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed.shops) && parsed.shops.length >= 30) {
-      ecosystemState.shops = parsed.shops.map((s: ShopSeed) => ({
+      ecosystemState.shops = parsed.shops.map((s: ShopSeed, idx: number) => ({
         ...s,
+        shopType: s.shopType
+          ? normalizeShopType(s.shopType)
+          : idx === 17
+          ? "Jastip"
+          : inferShopType(s.name, s.categorySlug),
         isVerified: Boolean(s.isVerified && s.tier === "Mall"),
       }));
     }
@@ -377,6 +424,9 @@ function hydrateEcosystemFromDisk() {
     }
     if (Array.isArray(parsed.jastipRequests)) {
       ecosystemState.jastipRequests = parsed.jastipRequests;
+    }
+    if (Array.isArray(parsed.donations)) {
+      ecosystemState.donations = parsed.donations;
     }
     if (Array.isArray(parsed.vouchers) && parsed.vouchers.length > 0) {
       ecosystemState.vouchers = parsed.vouchers;

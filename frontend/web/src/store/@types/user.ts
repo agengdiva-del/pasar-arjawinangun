@@ -13,7 +13,11 @@ export interface Profile {
   shopDescription?: string;
   shopCity?: string;
   shopTier?: string;
+  shopType?: string;
   shopCreatedAt?: string;
+  phone?: string;
+  isVerified?: boolean;
+  verificationMethod?: "email" | "sms" | string;
 }
 
 export interface UserProfileState {

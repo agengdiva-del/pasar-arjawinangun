@@ -46,10 +46,32 @@ export const loginUser: any = ({ email, password }: any) => {
   return API.post(URL, { email, password });
 };
 
-export const registerUser: any = ({ name, email, password }: any) => {
+export const sendRegistrationOtpApi: any = ({
+  channel,
+  contact,
+}: {
+  channel: "email" | "sms";
+  contact: string;
+}) => API.post(`${API_ENDPOINT}/api/users/send-otp`, { channel, contact });
+
+export const registerUser: any = ({
+  name,
+  email,
+  phone,
+  password,
+  verificationMethod,
+  otpCode,
+}: any) => {
   const URL = `${API_ENDPOINT}/api/users`;
 
-  return API.post(URL, { name, email, password });
+  return API.post(URL, {
+    name,
+    email,
+    phone,
+    password,
+    verificationMethod,
+    otpCode,
+  });
 };
 
 export const fetchUserProfile: any = () => {
@@ -138,12 +160,13 @@ export const createReview: any = ({ id, rating, comment }: any) => {
 
 export const openOrUpdateShop: any = ({
   shopName,
+  shopType,
   shopDescription,
   shopCity,
 }: any) => {
   const URL = apiUrl("/api/users/shop");
 
-  return API.post(URL, { shopName, shopDescription, shopCity });
+  return API.post(URL, { shopName, shopType, shopDescription, shopCity });
 };
 
 export const fetchPublicShop: any = (sellerId: string) => {
@@ -171,10 +194,12 @@ export const fetchEcosystemStatus: any = () =>
 export const fetchCategories: any = () =>
   API.get(apiUrl("/api/ecosystem/categories"));
 
-export const fetchShops: any = (q = "", category = "") =>
+export const fetchShops: any = (q = "", category = "", shopType = "") =>
   API.get(
     apiUrl(
-      `/api/ecosystem/shops?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}`
+      `/api/ecosystem/shops?q=${encodeURIComponent(q)}&category=${encodeURIComponent(
+        category
+      )}&shopType=${encodeURIComponent(shopType)}`
     )
   );
 
@@ -309,4 +334,12 @@ export const createJastipApi: any = (payload: {
 export const updateJastipStatusApi: any = (id: string, status: string) =>
   API.put(apiUrl(`/api/ecosystem/jastip/${encodeURIComponent(id)}`), { status });
 
+export const fetchDonationsApi: any = () =>
+  API.get(apiUrl("/api/ecosystem/donations"));
 
+export const createDonationApi: any = (payload: {
+  program: string;
+  amount: number;
+  donorName?: string;
+  message?: string;
+}) => API.post(apiUrl("/api/ecosystem/donations"), payload);

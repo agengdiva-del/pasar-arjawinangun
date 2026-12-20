@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { Request, Response } from "express";
 import { generateToken } from "../utils/generateToken";
 import {
@@ -19,6 +20,55 @@ import {
 } from "../config/mockStore";
 import { rankProducts } from "../services/searchRanking";
 import { ecosystemState, persistEcosystemToDisk } from "../config/ecosystemStore";
+import {
+  normalizeShopType,
+  SHOP_TYPES,
+  shopTypeToCategory,
+} from "../data/ecosystem";
+
+interface OtpEntry {
+  hash: string;
+  channel: "email" | "sms";
+  expiresAt: number;
+  attempts: number;
+  sentAt: number;
+}
+
+const otpStore = new Map<string, OtpEntry>();
+
+function normalizePhone(raw: unknown): string {
+  let digits = String(raw || "").replace(/[^\d+]/g, "");
+  if (digits.startsWith("+62")) digits = "0" + digits.slice(3);
+  else if (digits.startsWith("62")) digits = "0" + digits.slice(2);
+  return digits.replace(/\D/g, "");
+}
+
+function isValidPhone(phone: string): boolean {
+  return /^08\d{8,12}$/.test(phone);
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function hashOtp(contact: string, code: string): string {
+  return crypto
+    .createHash("sha256")
+    .update(`${contact}::${code}`)
+    .digest("hex");
+}
+
+function maskContact(contact: string, channel: "email" | "sms"): string {
+  if (channel === "sms") {
+    return contact.length > 6
+      ? `${contact.slice(0, 4)}****${contact.slice(-3)}`
+      : contact;
+  }
+  const [name, domain] = contact.split("@");
+  if (!domain) return contact;
+  const shown = name.slice(0, Math.min(2, name.length));
+  return `${shown}***@${domain}`;
+}
 
 function formatSafeUser(u: any, withToken = false) {
   const id = u._id || u.id;
@@ -36,12 +86,16 @@ function formatSafeUser(u: any, withToken = false) {
     _id: id,
     name: u.name,
     email: u.email,
+    phone: u.phone || "",
+    isVerified: Boolean(u.isVerified ?? true),
+    verificationMethod: u.verificationMethod || "email",
     isAdmin,
     role: primaryRole,
     roles,
     hasShop,
     shopId: u.shopId ?? u.shop_id ?? (hasShop ? "shop-01" : undefined),
     shopName: u.shopName ?? u.shop_name ?? "",
+    shopType: u.shopType ?? u.shop_type ?? (hasShop ? "UMKM Lokal" : undefined),
     shopDescription: u.shopDescription ?? u.shop_description ?? "",
     shopCity: u.shopCity ?? u.shop_city ?? "Arjawinangun, Kab. Cirebon",
     shopTier: u.shopTier ?? u.shop_tier ?? "Star",
@@ -51,16 +105,19 @@ function formatSafeUser(u: any, withToken = false) {
 }
 
 export const postAuthUser = async (req: Request, res: Response) => {
-  const email = String(req.body?.email || "").trim().toLowerCase();
+  const rawIdentifier = String(req.body?.email || req.body?.identifier || "").trim();
+  const email = rawIdentifier.toLowerCase();
+  const phoneLookup = normalizePhone(rawIdentifier);
+  const isPhoneLogin = isValidPhone(phoneLookup);
   const password = String(req.body?.password || "");
 
-  if (!email || !password) {
+  if (!rawIdentifier || !password) {
     res.status(400);
-    throw new Error("Email dan kata sandi wajib diisi.");
+    throw new Error("Email / Nomor HP dan kata sandi wajib diisi.");
   }
 
   // 1. Supabase public.users table when service role is configured
-  if (hasSupabaseServiceAccess()) {
+  if (hasSupabaseServiceAccess() && !isPhoneLogin) {
     const client = getSupabaseClient();
     if (client) {
       const { data: userRow, error } = await client
@@ -82,8 +139,13 @@ export const postAuthUser = async (req: Request, res: Response) => {
     }
   }
 
-  // 2. Local persisted backend store
-  const localUser = mockUsers.find((u) => u.email.toLowerCase() === email);
+  // 2. Local persisted backend store (supports email OR phone)
+  const localUser = mockUsers.find((u) => {
+    if (isPhoneLogin && u.phone && normalizePhone(u.phone) === phoneLookup) {
+      return true;
+    }
+    return u.email.toLowerCase() === email;
+  });
   if (localUser && (await matchMockPassword(password, localUser.password))) {
     res.json(formatSafeUser(localUser, true));
     return;
@@ -225,25 +287,148 @@ export const putUpdateUser = async (req: Request, res: Response) => {
   throw new Error("❌ User Not Found!");
 };
 
-export const postRegisterUser = async (req: Request, res: Response) => {
-  const name = String(req.body?.name || "").trim();
-  const email = String(req.body?.email || "").trim().toLowerCase();
-  const password = String(req.body?.password || "");
+export const postSendRegistrationOtp = async (req: Request, res: Response) => {
+  const channel: "email" | "sms" =
+    String(req.body?.channel || "email").toLowerCase() === "sms" ? "sms" : "email";
+  const rawContact = String(req.body?.contact || "").trim();
 
-  if (!name || !email || !password) {
-    res.status(400);
-    throw new Error("Nama, email, dan kata sandi wajib diisi.");
+  let contact = "";
+  if (channel === "email") {
+    contact = rawContact.toLowerCase();
+    if (!isValidEmail(contact)) {
+      res.status(400);
+      throw new Error("Format alamat email tidak valid.");
+    }
+    const exists = mockUsers.find((u) => u.email.toLowerCase() === contact);
+    if (exists) {
+      res.status(400);
+      throw new Error("Email sudah terdaftar! Silakan masuk.");
+    }
+  } else {
+    contact = normalizePhone(rawContact);
+    if (!isValidPhone(contact)) {
+      res.status(400);
+      throw new Error("Nomor HP tidak valid (contoh: 081234567890).");
+    }
+    const exists = mockUsers.find(
+      (u) => u.phone && normalizePhone(u.phone) === contact
+    );
+    if (exists) {
+      res.status(400);
+      throw new Error("Nomor HP sudah terdaftar! Silakan masuk.");
+    }
   }
 
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  const now = Date.now();
+  const prev = otpStore.get(contact);
+  if (prev && now - prev.sentAt < 30000) {
+    const waitSec = Math.ceil((30000 - (now - prev.sentAt)) / 1000);
+    res.status(429);
+    throw new Error(`Tunggu ${waitSec} detik sebelum mengirim ulang kode OTP.`);
+  }
+
+  const code = String(crypto.randomInt(100000, 999999));
+  otpStore.set(contact, {
+    hash: hashOtp(contact, code),
+    channel,
+    expiresAt: now + 10 * 60 * 1000,
+    attempts: 0,
+    sentAt: now,
+  });
+
+  // In demo/local mode (when SMTP/SMS gateway is not configured), return demoOtp
+  // so users can verify the complete registration flow immediately.
+  const hasExternalGateway = Boolean(
+    (channel === "email" && process.env.SMTP_HOST) ||
+      (channel === "sms" && process.env.SMS_WEBHOOK_URL)
+  );
+
+  res.json({
+    sent: true,
+    channel,
+    contactMasked: maskContact(contact, channel),
+    expiresInSeconds: 600,
+    demoMode: !hasExternalGateway,
+    ...(!hasExternalGateway ? { demoOtp: code } : {}),
+    message:
+      channel === "sms"
+        ? `Kode verifikasi SMS dikirim ke ${maskContact(contact, "sms")}.`
+        : `Kode verifikasi Email dikirim ke ${maskContact(contact, "email")}.`,
+  });
+};
+
+export const postRegisterUser = async (req: Request, res: Response) => {
+  const name = String(req.body?.name || "").trim();
+  const verificationMethod: "email" | "sms" =
+    String(req.body?.verificationMethod || "email").toLowerCase() === "sms"
+      ? "sms"
+      : "email";
+  const rawEmail = String(req.body?.email || "").trim().toLowerCase();
+  const phone = normalizePhone(req.body?.phone || "");
+  const password = String(req.body?.password || "");
+  const otpCode = String(req.body?.otpCode || "").trim();
+
+  if (!name || !password) {
     res.status(400);
-    throw new Error("Format alamat email tidak valid.");
+    throw new Error("Nama lengkap dan kata sandi wajib diisi.");
   }
 
   if (password.length < 6) {
     res.status(400);
     throw new Error("Kata sandi minimal harus 6 karakter.");
   }
+
+  if (verificationMethod === "email") {
+    if (!isValidEmail(rawEmail)) {
+      res.status(400);
+      throw new Error("Format alamat email tidak valid.");
+    }
+  } else {
+    if (!isValidPhone(phone)) {
+      res.status(400);
+      throw new Error("Nomor HP tidak valid (contoh: 081234567890).");
+    }
+  }
+
+  // Server-side OTP verification
+  const otpKey = verificationMethod === "sms" ? phone : rawEmail;
+  if (!otpCode || !/^\d{6}$/.test(otpCode)) {
+    res.status(400);
+    throw new Error(
+      `Masukkan 6 digit kode OTP yang dikirim ke ${
+        verificationMethod === "sms" ? "SMS" : "Email"
+      } Anda.`
+    );
+  }
+  const entry = otpStore.get(otpKey);
+  if (!entry || entry.channel !== verificationMethod) {
+    res.status(400);
+    throw new Error("Kode OTP belum dikirim atau sudah kedaluwarsa. Klik Kirim Kode.");
+  }
+  if (Date.now() > entry.expiresAt) {
+    otpStore.delete(otpKey);
+    res.status(400);
+    throw new Error("Kode OTP sudah kedaluwarsa. Silakan kirim ulang.");
+  }
+  if (entry.attempts >= 5) {
+    otpStore.delete(otpKey);
+    res.status(429);
+    throw new Error("Terlalu banyak percobaan OTP salah. Silakan kirim ulang.");
+  }
+  const expected = Buffer.from(entry.hash, "hex");
+  const actual = Buffer.from(hashOtp(otpKey, otpCode), "hex");
+  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+    entry.attempts += 1;
+    res.status(400);
+    throw new Error("Kode OTP tidak sesuai. Periksa kembali kode Anda.");
+  }
+  // Single-use OTP: invalidate immediately
+  otpStore.delete(otpKey);
+
+  const email =
+    rawEmail && isValidEmail(rawEmail)
+      ? rawEmail
+      : `${phone}@sms.pasar.id`;
 
   // 1. Supabase public.users if service key + table are active
   if (hasSupabaseServiceAccess()) {
@@ -275,7 +460,12 @@ export const postRegisterUser = async (req: Request, res: Response) => {
           _id: newId,
           name,
           email,
+          phone,
+          isVerified: true,
+          verificationMethod,
           isAdmin: false,
+          role: "buyer",
+          roles: ["buyer"],
           hasShop: false,
           token: generateToken(newId),
         });
@@ -288,22 +478,31 @@ export const postRegisterUser = async (req: Request, res: Response) => {
   }
 
   // 2. Check local persisted backend store
-  const userExists = mockUsers.find((u) => u.email.toLowerCase() === email);
-  if (userExists) {
+  const emailExists = mockUsers.find((u) => u.email.toLowerCase() === email);
+  if (emailExists) {
     res.status(400);
     throw new Error("Email sudah terdaftar! Silakan masuk.");
   }
+  if (phone) {
+    const phoneExists = mockUsers.find(
+      (u) => u.phone && normalizePhone(u.phone) === phone
+    );
+    if (phoneExists) {
+      res.status(400);
+      throw new Error("Nomor HP sudah terdaftar! Silakan masuk.");
+    }
+  }
 
-  // 3. Register in Supabase Auth (GoTrue) when publishable key is configured
+  // 3. Register in Supabase Auth (GoTrue) when publishable key is configured & email is real
   let userId = nextId();
   const publicClient = getSupabasePublicClient();
-  if (publicClient) {
+  if (publicClient && !email.endsWith("@sms.pasar.id")) {
     try {
       const { data: signUpData, error: signUpErr } =
         await publicClient.auth.signUp({
           email,
           password,
-          options: { data: { name } },
+          options: { data: { name, phone } },
         });
       if (signUpErr) {
         const msg = String(signUpErr.message || "").toLowerCase();
@@ -325,13 +524,18 @@ export const postRegisterUser = async (req: Request, res: Response) => {
     _id: userId,
     name,
     email,
+    phone,
+    verificationMethod,
+    isVerified: true,
     password: hashMockPassword(password),
     isAdmin: false,
+    role: "buyer" as const,
+    roles: ["buyer"] as Array<"buyer" | "seller" | "courier" | "provider" | "admin">,
     hasShop: false,
     shopName: "",
     shopDescription: "",
     shopCity: "Arjawinangun, Kab. Cirebon",
-    shopTier: "Star" as const,
+    shopTier: "Reguler" as const,
     createdAt: new Date().toISOString(),
   };
   mockUsers.push(newUser);
@@ -437,6 +641,20 @@ export const postOpenOrUpdateShop = async (req: Request, res: Response) => {
   const shopDescription = String(req.body?.shopDescription || "").trim();
   const shopCity =
     String(req.body?.shopCity || "").trim() || "Arjawinangun, Kab. Cirebon";
+  const rawShopType = req.body?.shopType;
+  if (rawShopType !== undefined && String(rawShopType).trim() !== "") {
+    const matched = SHOP_TYPES.find(
+      (t) => t.toLowerCase() === String(rawShopType).trim().toLowerCase()
+    );
+    if (!matched) {
+      res.status(400);
+      throw new Error(
+        `Jenis toko tidak valid. Pilih: ${SHOP_TYPES.join(", ")}.`
+      );
+    }
+  }
+  const shopType = normalizeShopType(rawShopType);
+  const mappedCat = shopTypeToCategory(shopType);
 
   if (!userId) {
     res.status(401);
@@ -544,9 +762,16 @@ export const postOpenOrUpdateShop = async (req: Request, res: Response) => {
   const wasOpen = Boolean(user.hasShop);
   user.hasShop = true;
   user.shopName = shopName;
+  user.shopType = shopType;
   user.shopDescription = shopDescription;
   user.shopCity = shopCity;
   user.shopTier = wasOpen ? user.shopTier || "Reguler" : "Reguler";
+  if (!Array.isArray(user.roles)) {
+    user.roles = ["buyer"];
+  }
+  if (!user.roles.includes("seller")) {
+    user.roles.push("seller");
+  }
   if (!user.shopId) {
     user.shopId = `shop-u-${String(userId).slice(-4)}`;
   }
@@ -566,8 +791,9 @@ export const postOpenOrUpdateShop = async (req: Request, res: Response) => {
       city: shopCity,
       blockLocation: "Blok Mitra Online",
       tier: "Reguler",
-      categorySlug: "jasa",
-      categoryName: "Umum",
+      shopType,
+      categorySlug: mappedCat.slug,
+      categoryName: mappedCat.name,
       isOpen: true,
       isVerified: false,
       mallRequested: false,
@@ -578,6 +804,9 @@ export const postOpenOrUpdateShop = async (req: Request, res: Response) => {
     ecosystemState.shops.unshift(ecoShop);
   } else {
     ecoShop.name = shopName;
+    ecoShop.shopType = shopType;
+    ecoShop.categorySlug = mappedCat.slug;
+    ecoShop.categoryName = mappedCat.name;
     ecoShop.description = shopDescription || ecoShop.description;
     ecoShop.city = shopCity;
   }

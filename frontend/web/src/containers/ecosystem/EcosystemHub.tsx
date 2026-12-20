@@ -22,16 +22,18 @@ import {
   LinkOutlined,
   PlusOutlined,
   ShopOutlined,
-  ShoppingOutlined,
   StarFilled,
   TagOutlined,
   ThunderboltOutlined,
   VideoCameraOutlined,
 } from "@ant-design/icons";
+import { JastipIcon } from "../../components/JastipIcon";
 import * as API from "../../services/api";
 import { useAuth } from "../../hooks";
 import { formatRupiah } from "../../utils/format";
 import { getCustomError } from "../../utils/api-helper";
+
+const SHOP_TYPES = ["UMKM Lokal", "Elektronik", "Kuliner", "Fashion", "Jastip"];
 
 const { TabPane } = Tabs;
 
@@ -93,12 +95,14 @@ export const EcosystemHub: FC = () => {
 
   const [categories, setCategories] = useState<any[]>([]);
   const [shops, setShops] = useState<any[]>([]);
+  const [jastipShops, setJastipShops] = useState<any[]>([]);
   const [services, setServices] = useState<any[]>([]);
   const [vouchers, setVouchers] = useState<any[]>([]);
   const [feed, setFeed] = useState<any[]>([]);
   const [jastipList, setJastipList] = useState<any[]>([]);
   const [shopQuery, setShopQuery] = useState("");
   const [shopCat, setShopCat] = useState("");
+  const [shopType, setShopType] = useState("");
 
   const [bookingService, setBookingService] = useState<any>(null);
   const [bookingForm] = Form.useForm();
@@ -119,12 +123,13 @@ export const EcosystemHub: FC = () => {
 
   const loadAll = useCallback(() => {
     API.fetchCategories().then((r: any) => setCategories(r?.data || [])).catch(() => {});
-    API.fetchShops(shopQuery, shopCat).then((r: any) => setShops(r?.data || [])).catch(() => {});
+    API.fetchShops(shopQuery, shopCat, shopType).then((r: any) => setShops(r?.data || [])).catch(() => {});
+    API.fetchShops("", "", "Jastip").then((r: any) => setJastipShops(Array.isArray(r?.data) ? r.data : [])).catch(() => {});
     API.fetchServices().then((r: any) => setServices(r?.data || [])).catch(() => {});
     API.fetchVouchers().then((r: any) => setVouchers(r?.data || [])).catch(() => {});
     API.fetchFeed().then((r: any) => setFeed(r?.data || [])).catch(() => {});
     loadJastip();
-  }, [loadJastip, shopCat, shopQuery]);
+  }, [loadJastip, shopCat, shopQuery, shopType]);
 
   useEffect(() => {
     loadAll();
@@ -136,10 +141,10 @@ export const EcosystemHub: FC = () => {
   }, [loadJastip]);
 
   useEffect(() => {
-    API.fetchShops(shopQuery, shopCat)
+    API.fetchShops(shopQuery, shopCat, shopType)
       .then((r: any) => setShops(Array.isArray(r?.data) ? r.data : []))
       .catch(() => {});
-  }, [shopQuery, shopCat]);
+  }, [shopQuery, shopCat, shopType]);
 
   const handleBookService = async (vals: any) => {
     if (!authState.auth) {
@@ -283,6 +288,25 @@ export const EcosystemHub: FC = () => {
                 ))}
               </Select>
             </div>
+            <div className="catalog-cat-strip" style={{ marginBottom: 14 }}>
+              <button
+                type="button"
+                className={`filter-tab-btn ${!shopType ? "active" : ""}`}
+                onClick={() => setShopType("")}
+              >
+                Semua Jenis
+              </button>
+              {SHOP_TYPES.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  className={`filter-tab-btn ${shopType === t ? "active" : ""}`}
+                  onClick={() => setShopType(t)}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
             {shops.length === 0 ? (
               <Empty description="Toko tidak ditemukan" />
             ) : (
@@ -305,6 +329,7 @@ export const EcosystemHub: FC = () => {
                         ) : (
                           <Tag>{s.tier || "Reguler"}</Tag>
                         )}
+                        <Tag color="purple">{s.shopType || "UMKM Lokal"}</Tag>
                         <Tag color="magenta">{s.categoryName}</Tag>
                       </div>
                       <div style={{ fontSize: 12, color: "#666" }}>
@@ -340,14 +365,21 @@ export const EcosystemHub: FC = () => {
             )}
           </TabPane>
 
-          <TabPane tab="Jastip" key="jastip">
+          <TabPane
+            tab={
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <JastipIcon size={16} /> Jastip
+              </span>
+            }
+            key="jastip"
+          >
             <Row gutter={[16, 16]}>
               <Col xs={24} md={10}>
                 <Card
                   size="small"
                   title={
-                    <span>
-                      <ShoppingOutlined style={{ color: "#e91e63", marginRight: 6 }} />
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                      <JastipIcon size={20} />
                       Pesan Jastip Pasar Arjawinangun
                     </span>
                   }
@@ -458,6 +490,40 @@ export const EcosystemHub: FC = () => {
                     </div>
                   )}
                 </Card>
+
+                {jastipShops.length > 0 && (
+                  <Card
+                    size="small"
+                    title={`Mitra Toko Jastip (${jastipShops.length})`}
+                    style={{ marginTop: 14, borderColor: "#f8bbd0" }}
+                  >
+                    <Row gutter={[10, 10]}>
+                      {jastipShops.map((js) => (
+                        <Col xs={24} sm={12} key={js._id}>
+                          <Card size="small" className="eco-card">
+                            <div style={{ fontWeight: 700, color: "#222" }}>{js.name}</div>
+                            <div style={{ fontSize: 12, color: "#666", marginTop: 2 }}>
+                              <EnvironmentOutlined /> {js.blockLocation}, {js.city}
+                            </div>
+                            <div style={{ marginTop: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                              <Tag color="magenta">{js.shopType || "Jastip"}</Tag>
+                              <Button
+                                size="small"
+                                onClick={() =>
+                                  history.push(
+                                    `/pesan?shop=${encodeURIComponent(js._id)}&shopName=${encodeURIComponent(js.name)}`
+                                  )
+                                }
+                              >
+                                Chat Mitra
+                              </Button>
+                            </div>
+                          </Card>
+                        </Col>
+                      ))}
+                    </Row>
+                  </Card>
+                )}
               </Col>
             </Row>
           </TabPane>

@@ -21,6 +21,7 @@ import {
   CarOutlined,
   ThunderboltOutlined,
   DatabaseOutlined,
+  QrcodeOutlined,
 } from "@ant-design/icons";
 
 // Redux
@@ -99,6 +100,11 @@ export const Header: FC = () => {
       <Menu.Item key="explore">
         <Link to="/jelajah">
           <CompassOutlined /> Jelajah 14 Kategori &amp; Jasa
+        </Link>
+      </Menu.Item>
+      <Menu.Item key="donasi">
+        <Link to="/donasi">
+          <QrcodeOutlined /> Donasi QRIS Pasar
         </Link>
       </Menu.Item>
       <Menu.Item key="messages">

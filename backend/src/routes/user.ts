@@ -5,6 +5,7 @@ import {
   getUserProfile,
   putUpdateUser,
   postRegisterUser,
+  postSendRegistrationOtp,
   getUsers,
   putUpdateUserById,
   deleteUser,
@@ -19,6 +20,11 @@ export const router: Router = Router();
 // @route    POST /api/users/login
 // @access   Public
 router.post("/login", asyncHandler(postAuthUser));
+
+// @desc     Send OTP code via Email or SMS for registration verification
+// @route    POST /api/users/send-otp
+// @access   Public
+router.post("/send-otp", asyncHandler(postSendRegistrationOtp));
 
 // @desc     Authenticate and Register a New User
 // @route    POST /api/users

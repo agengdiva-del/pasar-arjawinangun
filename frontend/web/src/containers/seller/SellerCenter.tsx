@@ -20,17 +20,21 @@ import {
 } from "antd";
 import {
   CheckCircleOutlined,
+  CoffeeOutlined,
   DeleteOutlined,
   EditOutlined,
   EnvironmentOutlined,
   EyeOutlined,
+  LaptopOutlined,
   PlusOutlined,
   RocketOutlined,
   SettingOutlined,
   ShopOutlined,
   ShoppingOutlined,
+  SkinOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
+import { JastipIcon } from "../../components/JastipIcon";
 import * as API from "../../services/api";
 import { useAuth, useProfile } from "../../hooks";
 import {
@@ -45,6 +49,38 @@ import { getCustomError } from "../../utils/api-helper";
 import { formatRupiah, getFallbackImage } from "../../utils/format";
 
 const { TabPane } = Tabs;
+
+const SHOP_TYPE_OPTIONS = [
+  { value: "UMKM Lokal", label: "UMKM Lokal", desc: "Sembako, sayur, kriya & umum", icon: <ShopOutlined /> },
+  { value: "Elektronik", label: "Elektronik", desc: "HP, audio, aksesori & servis", icon: <LaptopOutlined /> },
+  { value: "Kuliner", label: "Kuliner", desc: "Makanan khas, minuman & jajanan", icon: <CoffeeOutlined /> },
+  { value: "Fashion", label: "Fashion", desc: "Batik, busana, sepatu & tas", icon: <SkinOutlined /> },
+  { value: "Jastip", label: "Jastip", desc: "Jasa titip belanja los pasar", icon: <JastipIcon size={18} /> },
+];
+
+const ShopTypePicker: FC<{ value?: string; onChange?: (val: string) => void }> = ({
+  value = "UMKM Lokal",
+  onChange,
+}) => (
+  <div className="shop-type-grid" role="radiogroup" aria-label="Jenis Toko">
+    {SHOP_TYPE_OPTIONS.map((opt) => (
+      <button
+        key={opt.value}
+        type="button"
+        role="radio"
+        aria-checked={value === opt.value}
+        className={`shop-type-option ${value === opt.value ? "active" : ""}`}
+        onClick={() => onChange && onChange(opt.value)}
+      >
+        <span className="shop-type-icon">{opt.icon}</span>
+        <span className="shop-type-text">
+          <strong>{opt.label}</strong>
+          <span>{opt.desc}</span>
+        </span>
+      </button>
+    ))}
+  </div>
+);
 
 interface SellerOrderRow {
   _id: string;
@@ -95,6 +131,7 @@ export const SellerCenter: FC = () => {
   const shopCity =
     profile?.shopCity || auth?.shopCity || "Arjawinangun, Kab. Cirebon";
   const shopTier = profile?.shopTier || auth?.shopTier || "Star";
+  const shopType = profile?.shopType || auth?.shopType || "UMKM Lokal";
 
   useEffect(() => {
     if (auth && (!profile || profile._id !== auth._id)) {
@@ -136,6 +173,7 @@ export const SellerCenter: FC = () => {
         shopName: String(values.shopName || "").trim(),
         shopDescription: String(values.shopDescription || "").trim(),
         shopCity: String(values.shopCity || "").trim(),
+        shopType: String(values.shopType || "UMKM Lokal").trim(),
       });
       const updatedUser = res?.data?.user;
       if (updatedUser) {
@@ -282,9 +320,17 @@ export const SellerCenter: FC = () => {
                   shopName: auth.name ? `Toko ${auth.name.split(" ")[0]}` : "",
                   shopCity: "Arjawinangun, Kab. Cirebon",
                   shopDescription: "",
+                  shopType: "UMKM Lokal",
                 }}
                 onFinish={(vals) => handleOpenOrUpdateShop(vals, false)}
               >
+                <Form.Item
+                  label="Pilih Jenis Toko"
+                  name="shopType"
+                  rules={[{ required: true, message: "Pilih salah satu jenis toko" }]}
+                >
+                  <ShopTypePicker />
+                </Form.Item>
                 <Form.Item
                   label="Nama Toko"
                   name="shopName"
@@ -548,6 +594,7 @@ export const SellerCenter: FC = () => {
             <div className="seller-banner-title-row">
               <h1>{shopName}</h1>
               <span className="seller-tier-badge">{shopTier}</span>
+              <span className="seller-type-badge">{shopType}</span>
             </div>
             <div className="seller-banner-meta">
               <span>
@@ -610,6 +657,7 @@ export const SellerCenter: FC = () => {
                 shopName,
                 shopCity,
                 shopDescription,
+                shopType,
               });
               setEditShopOpen(true);
             }}
@@ -763,6 +811,13 @@ export const SellerCenter: FC = () => {
             rules={[{ required: true, message: "Lokasi wajib diisi" }]}
           >
             <Input prefix={<EnvironmentOutlined />} />
+          </Form.Item>
+          <Form.Item
+            label="Jenis Toko"
+            name="shopType"
+            rules={[{ required: true, message: "Pilih jenis toko" }]}
+          >
+            <ShopTypePicker />
           </Form.Item>
           <Form.Item label="Deskripsi Toko" name="shopDescription">
             <Input.TextArea rows={3} maxLength={500} />

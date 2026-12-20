@@ -52,15 +52,19 @@ export const getCategories = (_req: Request, res: Response) => {
 export const getShops = (req: Request, res: Response) => {
   const q = String(req.query.q || "").trim().toLowerCase();
   const cat = String(req.query.category || "").trim().toLowerCase();
+  const shopType = String(req.query.shopType || "").trim().toLowerCase();
   const list = ecosystemState.shops.filter((s) => {
     const matchCat = !cat || s.categorySlug === cat;
+    const matchType =
+      !shopType || String(s.shopType || "UMKM Lokal").toLowerCase() === shopType;
     const matchQ =
       !q ||
       s.name.toLowerCase().includes(q) ||
       s.categoryName.toLowerCase().includes(q) ||
+      String(s.shopType || "").toLowerCase().includes(q) ||
       s.blockLocation.toLowerCase().includes(q) ||
       s.city.toLowerCase().includes(q);
-    return matchCat && matchQ;
+    return matchCat && matchType && matchQ;
   });
   res.json(list);
 };
@@ -806,3 +810,69 @@ export const handlePaymentWebhook = (req: Request, res: Response) => {
   }
   res.json({ ok: true, orderId, isPaid: order.isPaid });
 };
+
+const DONATION_PROGRAMS = [
+  "Santunan Anak Yatim Arjawinangun",
+  "Bantuan Gerobak & Modal UMKM",
+  "Musala & Kebersihan Pasar",
+];
+
+export const getDonations = (_req: Request, res: Response) => {
+  const totalAmount = ecosystemState.donations.reduce(
+    (sum, d) => sum + Number(d.amount || 0),
+    0
+  );
+  const byProgram = DONATION_PROGRAMS.map((program) => ({
+    program,
+    total: ecosystemState.donations
+      .filter((d) => d.program === program)
+      .reduce((sum, d) => sum + Number(d.amount || 0), 0),
+    count: ecosystemState.donations.filter((d) => d.program === program).length,
+  }));
+  res.json({
+    totalAmount,
+    donorCount: ecosystemState.donations.length,
+    programs: byProgram,
+    donations: ecosystemState.donations.slice(0, 30),
+  });
+};
+
+export const createDonation = (req: Request, res: Response) => {
+  const program = String(req.body?.program || "").trim();
+  const amount = Math.round(Number(req.body?.amount || 0));
+  const donorName = String(req.body?.donorName || "").trim().slice(0, 60) || "Hamba Allah";
+  const note = String(req.body?.message || "").trim().slice(0, 200);
+
+  if (!DONATION_PROGRAMS.includes(program)) {
+    res.status(400);
+    throw new Error("Pilih program donasi yang tersedia.");
+  }
+  if (!Number.isFinite(amount) || amount < 1000 || amount > 100000000) {
+    res.status(400);
+    throw new Error("Nominal donasi minimal Rp 1.000.");
+  }
+
+  const record = {
+    _id: `don-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    program,
+    donorName,
+    amount,
+    message: note,
+    method: "QRIS (Simulasi)" as const,
+    createdAt: new Date().toISOString(),
+  };
+  ecosystemState.donations.unshift(record);
+  persistEcosystemToDisk();
+
+  const totalAmount = ecosystemState.donations.reduce(
+    (sum, d) => sum + Number(d.amount || 0),
+    0
+  );
+  res.status(201).json({
+    message: "Terima kasih! Donasi QRIS Anda berhasil tercatat (mode simulasi).",
+    donation: record,
+    totalAmount,
+    donorCount: ecosystemState.donations.length,
+  });
+};
+
