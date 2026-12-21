@@ -75,7 +75,9 @@ jobs:
         env:
           CI: "false"
           REACT_APP_PRODUCTION_API_ENDPOINT: ${{ inputs.api_base_url || vars.API_BASE_URL || secrets.API_BASE_URL || '' }}
-        run: npm run build
+        run: |
+          rm -f src/containers/ecosystem/Donasi.tsx
+          npm run build
 
       - name: Install Capacitor (Android)
         run: npm install --no-save --legacy-peer-deps --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
