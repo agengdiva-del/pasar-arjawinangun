@@ -18,15 +18,25 @@ function getSupabaseEnv() {
     process.env.NEXT_PUBLIC_SUPABASE_URL ||
     ""
   ).trim();
-  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  const secretKey = (process.env.SUPABASE_SECRET_KEY || "").trim();
+  const legacyServiceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  const serviceKey = secretKey || legacyServiceKey;
   const publishableKey = (
     process.env.SUPABASE_PUBLISHABLE_KEY ||
     process.env.SUPABASE_ANON_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
     ""
   ).trim();
+  const jwksUrl = (process.env.SUPABASE_JWKS_URL || "").trim();
   const activeKey = serviceKey || publishableKey;
-  return { url, serviceKey, publishableKey, activeKey };
+  return {
+    url,
+    secretKey,
+    serviceKey,
+    publishableKey,
+    jwksUrl,
+    activeKey,
+  };
 }
 
 function isRealServiceKey(serviceKey: string, publishableKey = ""): boolean {
@@ -49,12 +59,20 @@ export function isSupabaseConfigured(): boolean {
 }
 
 export function getSupabaseStatus() {
-  const { url, serviceKey, publishableKey } = getSupabaseEnv();
+  const { url, secretKey, serviceKey, publishableKey, jwksUrl } = getSupabaseEnv();
   return {
     configured: Boolean(url && (isRealServiceKey(serviceKey, publishableKey) || publishableKey)),
     url: url || null,
     publishableKey: Boolean(publishableKey),
+    secretKey: isRealServiceKey(secretKey, publishableKey),
     serviceRole: isRealServiceKey(serviceKey, publishableKey),
+    jwksConfigured: Boolean(
+      jwksUrl &&
+        !jwksUrl.includes("YOUR_") &&
+        (jwksUrl.startsWith("https://") ||
+          jwksUrl.startsWith("http://localhost") ||
+          jwksUrl.startsWith("http://127.0.0.1"))
+    ),
     pgConfigured: isPgConfigured(),
   };
 }
@@ -125,11 +143,13 @@ export async function checkSupabaseHealth() {
     return {
       configured: false,
       publishableKey: status.publishableKey,
+      secretKey: status.secretKey,
       serviceRole: status.serviceRole,
+      jwksConfigured: status.jwksConfigured,
       pgConfigured: status.pgConfigured,
       tablesReady: false,
       tableError: "MISSING_ENV",
-      hint: "Atur SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, dan SUPABASE_SERVICE_ROLE_KEY di Environment Variables / Secrets, lalu restart server.",
+      hint: "Atur SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, dan SUPABASE_JWKS_URL di Environment Variables / Secrets, lalu restart server.",
     };
   }
 
@@ -159,13 +179,13 @@ export async function checkSupabaseHealth() {
         }
         hint =
           publishableCheck === "missing_tables"
-            ? "SUPABASE_URL & SUPABASE_PUBLISHABLE_KEY valid (tabel belum dibuat: PGRST205), tetapi SUPABASE_SERVICE_ROLE_KEY di Environment Variables / Secrets tidak valid. Ganti dengan Secret key (service_role) dari Supabase Dashboard → Settings → API dan jalankan migrasi SQL."
+            ? "SUPABASE_URL & SUPABASE_PUBLISHABLE_KEY valid (tabel belum dibuat: PGRST205), tetapi SUPABASE_SECRET_KEY di Environment Variables / Secrets tidak valid. Ganti dengan Secret key dari Supabase Dashboard → Settings → API dan jalankan migrasi SQL."
             : publishableCheck === "ok"
-            ? "SUPABASE_URL & SUPABASE_PUBLISHABLE_KEY valid, tetapi SUPABASE_SERVICE_ROLE_KEY di Environment Variables / Secrets tidak valid. Ganti dengan Secret key (service_role) yang sesuai."
-            : "Key Supabase tidak valid. Set ulang SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, dan SUPABASE_SERVICE_ROLE_KEY di Environment Variables / Secrets.";
+            ? "SUPABASE_URL & SUPABASE_PUBLISHABLE_KEY valid, tetapi SUPABASE_SECRET_KEY di Environment Variables / Secrets tidak valid. Ganti dengan Secret key yang sesuai."
+            : "Key Supabase tidak valid. Set ulang SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, dan SUPABASE_JWKS_URL di Environment Variables / Secrets.";
       } else if (tableError === "PGRST205") {
         hint =
-          "Koneksi Supabase berhasil, tetapi tabel belum tersedia. Jalankan 001_init_pasar_arjawinangun.sql dan 002_pasar_arjawinangun_ecosystem.sql di Supabase SQL Editor.";
+          "Koneksi Supabase berhasil, tetapi tabel belum tersedia. Jalankan 001_init_pasar_arjawinangun.sql, 002_pasar_arjawinangun_ecosystem.sql, dan 003_feedback_and_courier_flow.sql di Supabase SQL Editor.";
       } else {
         hint = "Gagal menghubungi Supabase. Periksa SUPABASE_URL dan status proyek Supabase Anda.";
       }
@@ -175,7 +195,9 @@ export async function checkSupabaseHealth() {
   return {
     configured: status.configured,
     publishableKey: status.publishableKey,
+    secretKey: status.secretKey,
     serviceRole: status.serviceRole,
+    jwksConfigured: status.jwksConfigured,
     pgConfigured: status.pgConfigured,
     tablesReady,
     ...(tableError ? { tableError } : {}),

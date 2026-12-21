@@ -1,4 +1,5 @@
 import { checkSupabaseHealth, getSupabaseStatus } from "./supabase";
+import { getSupabaseServerStatus } from "./supabaseServer";
 
 export type DataAdapterMode = "local-mock" | "supabase";
 
@@ -34,12 +35,14 @@ export const SUPABASE_TABLE_MAPPING = {
 export async function getDataAdapterReport() {
   const envStatus = getSupabaseStatus();
   const health = await checkSupabaseHealth();
+  const supabaseServer = getSupabaseServerStatus();
   const mode: DataAdapterMode = health.tablesReady ? "supabase" : "local-mock";
 
   return {
     mode,
     appRole: "katalog_jualbeli_dan_jasa_cod",
     supabase: health,
+    supabaseServer,
     configured: envStatus.configured,
     migrations: SUPABASE_MIGRATION_FILES,
     tableMapping: SUPABASE_TABLE_MAPPING,

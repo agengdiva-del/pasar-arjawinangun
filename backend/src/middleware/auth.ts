@@ -5,12 +5,18 @@ import {
   hasSupabaseServiceAccess,
   isSupabaseTableMissingError,
 } from "../config/supabase";
+import {
+  isSupabaseJwksConfigured,
+  verifySupabaseRequestToken,
+} from "../config/supabaseServer";
 import { mockUsers } from "../config/mockStore";
 import { getJwtSecret } from "../utils/generateToken";
 import { UserRole } from "../data/ecosystem";
 
 type DecodedToken = {
   id: string;
+  email?: string;
+  authProvider?: "app" | "supabase";
 };
 
 function resolveRoles(user: {
@@ -49,7 +55,28 @@ export const protect = async (
   ) {
     try {
       token = req.headers.authorization.split(" ")[1];
-      const decoded = verify(token, getJwtSecret()) as DecodedToken;
+      let decoded: DecodedToken | null = null;
+      try {
+        const appDecoded = verify(token, getJwtSecret()) as DecodedToken;
+        decoded = { ...appDecoded, authProvider: "app" };
+      } catch {
+        if (isSupabaseJwksConfigured()) {
+          const { data: sbAuth, error: sbErr } =
+            await verifySupabaseRequestToken(req);
+          if (!sbErr && sbAuth?.userClaims?.id) {
+            decoded = {
+              id: sbAuth.userClaims.id,
+              email: sbAuth.userClaims.email,
+              authProvider: "supabase",
+            };
+          }
+        }
+      }
+
+      if (!decoded?.id) {
+        res.status(401).json({ message: "❌ Not Authorized! Token Failed" });
+        return;
+      }
 
       if (!req.body) {
         req.body = {};
@@ -59,13 +86,29 @@ export const protect = async (
       if (hasSupabaseServiceAccess()) {
         const client = getSupabaseClient();
         if (client) {
-          const { data: userRow, error } = await client
+          let { data: userRow, error } = await client
             .from("users")
             .select(
               "id, name, email, is_admin, has_shop, shop_name, shop_description, shop_city, shop_tier, shop_created_at, created_at"
             )
             .eq("id", decoded.id)
             .maybeSingle();
+          if (
+            !error &&
+            !userRow &&
+            decoded.authProvider === "supabase" &&
+            decoded.email
+          ) {
+            const byEmail = await client
+              .from("users")
+              .select(
+                "id, name, email, is_admin, has_shop, shop_name, shop_description, shop_city, shop_tier, shop_created_at, created_at"
+              )
+              .eq("email", decoded.email.toLowerCase())
+              .maybeSingle();
+            userRow = byEmail.data;
+            error = byEmail.error;
+          }
           if (!error) {
             resolvedFromSupabase = true;
             if (userRow) {
@@ -100,7 +143,13 @@ export const protect = async (
       }
 
       if (!resolvedFromSupabase) {
-        const found = mockUsers.find((u) => u._id === decoded.id);
+        const found = mockUsers.find(
+          (u) =>
+            u._id === decoded!.id ||
+            (decoded!.authProvider === "supabase" &&
+              decoded!.email &&
+              u.email.toLowerCase() === decoded!.email.toLowerCase())
+        );
         if (found) {
           const { password: _pw, ...safeUser } = found;
           const roles = resolveRoles(safeUser);

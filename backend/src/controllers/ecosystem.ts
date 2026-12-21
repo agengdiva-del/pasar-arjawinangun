@@ -29,6 +29,7 @@ export const getEcosystemStatus = async (_req: Request, res: Response) => {
     mode: report.mode,
     appRole: report.appRole,
     supabase: report.supabase,
+    supabaseServer: report.supabaseServer,
     tableMapping: report.tableMapping,
     stats: {
       categories: CORE_CATEGORIES.length,
