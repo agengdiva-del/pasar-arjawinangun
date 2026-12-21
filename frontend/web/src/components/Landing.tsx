@@ -7,12 +7,13 @@ import { Link, useHistory } from "react-router-dom";
 import { Button, Empty, Select, message } from "antd";
 import {
   CoffeeOutlined,
+  CommentOutlined,
   CrownOutlined,
   GiftOutlined,
   LaptopOutlined,
   MobileOutlined,
-  QrcodeOutlined,
   RightOutlined,
+  ShareAltOutlined,
   ShoppingOutlined,
   SkinOutlined,
   StarOutlined,
@@ -38,6 +39,7 @@ import {
   toggleFavoriteApi,
   trackProductClick,
 } from "../services/api";
+import { shareAppToFriends } from "../utils/share";
 
 const HERO_SLIDES = [
   {
@@ -358,32 +360,32 @@ export const Landing: FC = () => {
       </section>
 
       <div className="page-shell">
-        {/* Overlapping White QRIS Donation / Info Strip (No Payment Processing) */}
+        {/* Overlapping White Kotak Saran / Share / Info Strip (Catalog Jual-Beli & Jasa COD) */}
         <section
           className="shopee-wallet-card"
-          aria-label="Donasi pengembangan aplikasi dan info COD"
+          aria-label="Kotak saran, bagikan aplikasi, dan info COD"
         >
           <button
             type="button"
             className="wallet-scan-btn"
-            onClick={() => history.push("/donasi")}
-            aria-label="Donasi Pengembangan Aplikasi via QRIS"
-            title="Donasi Pengembangan Aplikasi (QRIS)"
+            onClick={() => history.push("/kotak-saran")}
+            aria-label="Kotak Saran Pasar Arjawinangun"
+            title="Kotak Saran & Laporan"
           >
-            <QrcodeOutlined />
-            <span className="wallet-scan-label">QRIS</span>
+            <CommentOutlined />
+            <span className="wallet-scan-label">Saran</span>
           </button>
 
           <button
             type="button"
             className="wallet-metric-item"
-            onClick={() => history.push("/donasi")}
+            onClick={shareAppToFriends}
           >
             <span className="wallet-metric-top">
-              <QrcodeOutlined style={{ color: "#e91e63" }} />
-              <strong>Donasi</strong>
+              <ShareAltOutlined style={{ color: "#e91e63" }} />
+              <strong>Bagikan</strong>
             </span>
-            <span className="wallet-metric-sub">Pengembangan App</span>
+            <span className="wallet-metric-sub">Ajak Teman</span>
           </button>
 
           <button

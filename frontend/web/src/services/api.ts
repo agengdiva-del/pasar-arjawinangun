@@ -357,12 +357,47 @@ export const createJastipApi: any = (payload: {
 export const updateJastipStatusApi: any = (id: string, status: string) =>
   API.put(apiUrl(`/api/ecosystem/jastip/${encodeURIComponent(id)}`), { status });
 
-export const fetchDonationsApi: any = () =>
-  API.get(apiUrl("/api/ecosystem/donations"));
+export const fetchServiceSkillsApi: any = () =>
+  API.get(apiUrl("/api/ecosystem/services/skills"));
 
-export const createDonationApi: any = (payload: {
-  donorName?: string;
-  program: string;
-  amount: number;
-  message?: string;
-}) => API.post(apiUrl("/api/ecosystem/donations"), payload);
+export const fetchMyServiceApi: any = () =>
+  API.get(apiUrl("/api/ecosystem/services/mine"));
+
+export const upsertMyServiceApi: any = (payload: {
+  id?: string;
+  providerName?: string;
+  skillCategory: string;
+  phone: string;
+  title: string;
+  description: string;
+  basePrice: number;
+  unitLabel: string;
+  durationMinutes?: number;
+  city: string;
+}) =>
+  payload.id
+    ? API.put(apiUrl(`/api/ecosystem/services/${encodeURIComponent(payload.id)}`), payload)
+    : API.post(apiUrl("/api/ecosystem/services"), payload);
+
+export const fetchFeedbackMetaApi: any = () =>
+  API.get(apiUrl("/api/ecosystem/feedback/meta"));
+
+export const createFeedbackApi: any = (payload: {
+  senderName?: string;
+  senderContact?: string;
+  category: string;
+  message: string;
+  rating?: number;
+}) => API.post(apiUrl("/api/ecosystem/feedback"), payload);
+
+export const adminFetchFeedbacksApi: any = () =>
+  API.get(apiUrl("/api/ecosystem/admin/feedback"));
+
+export const adminUpdateFeedbackApi: any = (
+  id: string,
+  payload: { status: string; adminNote?: string }
+) => API.put(apiUrl(`/api/ecosystem/admin/feedback/${encodeURIComponent(id)}`), payload);
+
+export const deleteMyAccountApi: any = () =>
+  API.deleteResource(apiUrl("/api/users/me"));
+

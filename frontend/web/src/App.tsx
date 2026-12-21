@@ -6,6 +6,7 @@ import "./App.css";
 import { Header } from "./containers/auth/Header";
 import { Footer } from "./components/Footer";
 import { BottomNav } from "./components/BottomNav";
+import { OfflineBanner } from "./components/OfflineBanner";
 import { SplashScreen } from "./components/SplashScreen";
 import { Routes } from "./routes/Routes";
 
@@ -24,6 +25,7 @@ const App = () => {
           <Footer />
         </Layout.Footer>
         <BottomNav />
+        <OfflineBanner />
       </Layout>
     </BrowserRouter>
   );

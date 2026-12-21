@@ -734,6 +734,39 @@ export const deleteUser = async (req: Request, res: Response) => {
   throw new Error("❌ User Not found!");
 };
 
+export const deleteMyAccount = async (req: Request, res: Response) => {
+  const userId = String(req.body?.user?._id || "");
+  if (!userId) {
+    res.status(401);
+    throw new Error("Silakan masuk terlebih dahulu untuk menghapus akun.");
+  }
+
+  if (hasSupabaseServiceAccess()) {
+    const client = getSupabaseClient();
+    if (client) {
+      await client.from("users").delete().eq("id", userId);
+    }
+  }
+
+  const idx = mockUsers.findIndex((u) => u._id === userId);
+  if (idx !== -1) {
+    mockUsers.splice(idx, 1);
+    persistStoreToDisk();
+  }
+
+  delete ecosystemState.favorites[userId];
+  delete ecosystemState.loyaltyAccounts[userId];
+  ecosystemState.notifications = ecosystemState.notifications.filter(
+    (n) => n.userId !== userId
+  );
+  persistEcosystemToDisk();
+
+  res.json({
+    deleted: true,
+    message: "Akun dan data pribadi Anda telah dihapus dari Pasar Arjawinangun.",
+  });
+};
+
 export const postOpenOrUpdateShop = async (req: Request, res: Response) => {
   const userId = String(req.body?.user?._id || "");
   const shopName = String(req.body?.shopName || "").trim();

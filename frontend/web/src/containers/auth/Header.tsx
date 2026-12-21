@@ -19,10 +19,12 @@ import {
   ShopOutlined,
   CompassOutlined,
   CarOutlined,
-  QrcodeOutlined,
+  CommentOutlined,
+  ShareAltOutlined,
   ThunderboltOutlined,
   DatabaseOutlined,
 } from "@ant-design/icons";
+import { shareAppToFriends } from "../../utils/share";
 
 // Redux
 import {
@@ -139,10 +141,13 @@ export const Header: FC = () => {
           <ShoppingCartOutlined /> Keranjang ({qty})
         </Link>
       </Menu.Item>
-      <Menu.Item key="donasi">
-        <Link to="/donasi">
-          <QrcodeOutlined /> Donasi QRIS (Pengembangan App)
+      <Menu.Item key="saran">
+        <Link to="/kotak-saran">
+          <CommentOutlined /> Kotak Saran &amp; Laporan
         </Link>
+      </Menu.Item>
+      <Menu.Item key="share" onClick={shareAppToFriends}>
+        <ShareAltOutlined /> Bagikan Aplikasi ke Teman
       </Menu.Item>
       <Menu.Divider />
       <Menu.Item key="logout" onClick={logout}>

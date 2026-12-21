@@ -22,8 +22,11 @@ export interface ServiceBooking {
   serviceTitle: string;
   providerId: string;
   providerName: string;
+  providerPhone?: string;
+  skillCategory?: string;
   buyerId: string;
   buyerName: string;
+  buyerPhone?: string;
   scheduledDate: string;
   address: string;
   notes: string;
@@ -72,21 +75,26 @@ export interface LoyaltyAccount {
   }>;
 }
 
-export const DONATION_PROGRAMS = [
-  "Biaya Server & Infrastruktur",
-  "Pengembangan Fitur Aplikasi & APK",
-  "Dukungan Operasional & Onboarding UMKM",
+export const FEEDBACK_CATEGORIES = [
+  "Fitur Aplikasi",
+  "Katalog & Produk",
+  "Layanan Jasa",
+  "Kurir & Pengantaran",
+  "Keluhan & Laporan",
+  "Lainnya",
 ] as const;
 
-export type DonationProgram = (typeof DONATION_PROGRAMS)[number];
+export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
 
-export interface DonationRecord {
+export interface FeedbackRecord {
   _id: string;
-  donorName: string;
-  program: DonationProgram;
-  amount: number;
-  message?: string;
-  method: "QRIS (Simulasi)";
+  senderName: string;
+  senderContact?: string;
+  category: FeedbackCategory;
+  message: string;
+  rating?: number;
+  status: "baru" | "ditinjau" | "selesai";
+  adminNote?: string;
   createdAt: string;
 }
 
@@ -101,17 +109,37 @@ export interface DisputeRecord {
   createdAt: string;
 }
 
+export const DELIVERY_STATUS_FLOW = [
+  "siap_ambil",
+  "menuju_toko",
+  "diambil_toko",
+  "diantar",
+  "sudah_sampai",
+  "dibayar",
+] as const;
+
+export type DeliveryStatus = (typeof DELIVERY_STATUS_FLOW)[number];
+
 export interface DeliveryTask {
   _id: string;
   orderId: string;
   courierId: string;
   courierName: string;
+  shopName?: string;
+  shopPhone?: string;
+  buyerName?: string;
+  buyerPhone?: string;
   pickupLocation: string;
   dropoffAddress: string;
   shippingMode: string;
   fee: number;
-  status: "siap_ambil" | "diambil" | "diantar" | "selesai";
+  codAmount?: number;
+  status: DeliveryStatus;
   proofNote?: string;
+  acceptedAt?: string;
+  pickedUpAt?: string;
+  arrivedAt?: string;
+  paidAt?: string;
   updatedAt: string;
 }
 
@@ -152,7 +180,7 @@ export interface EcosystemState {
   loyaltyAccounts: Record<string, LoyaltyAccount>;
   disputes: DisputeRecord[];
   deliveries: DeliveryTask[];
-  donations: DonationRecord[];
+  feedbacks: FeedbackRecord[];
   auditLogs: AuditLogEntry[];
   idempotencyKeys: Record<string, string>;
 }
@@ -172,8 +200,11 @@ const DEFAULT_BOOKINGS: ServiceBooking[] = Array.from({ length: 10 }, (_, i) => 
     serviceTitle: svc.title,
     providerId: svc.providerId,
     providerName: svc.providerName,
+    providerPhone: svc.phone,
+    skillCategory: svc.skillCategory,
     buyerId: i % 2 === 0 ? "610000000000000000000008" : "610000000000000000000004",
     buyerName: i % 2 === 0 ? "Siti Rahma (Pembeli)" : "Dewi Lestari",
+    buyerPhone: i % 2 === 0 ? "6281298765432" : "6281398765431",
     scheduledDate: new Date(Date.now() + (i + 1) * 86400000).toISOString().slice(0, 10),
     address: `Jl. Raya Arjawinangun No. ${15 + i}, Cirebon`,
     notes: i % 2 === 0 ? "Mohon konfirmasi sebelum berangkat." : "Bawa peralatan lengkap ya.",
@@ -189,10 +220,15 @@ const DEFAULT_DELIVERIES: DeliveryTask[] = [
     orderId: "640000000000000000000015",
     courierId: "kurir-01",
     courierName: "Rizky Pratama",
+    shopName: "Aerostreet Official Cirebon",
+    shopPhone: "6281222333401",
+    buyerName: "Siti Rahma",
+    buyerPhone: "6281298765432",
     pickupLocation: "Blok A-01, Pasar Arjawinangun",
     dropoffAddress: "Jl. Pahlawan No. 24, Tegalgubug",
     shippingMode: "instant",
     fee: 12000,
+    codAmount: 177000,
     status: "siap_ambil",
     updatedAt: new Date(Date.now() - 1800000).toISOString(),
   },
@@ -201,11 +237,18 @@ const DEFAULT_DELIVERIES: DeliveryTask[] = [
     orderId: "640000000000000000000016",
     courierId: "kurir-01",
     courierName: "Rizky Pratama",
+    shopName: "Kios Sayur Segar Bu Hj. Aminah",
+    shopPhone: "6281222333405",
+    buyerName: "Dewi Lestari",
+    buyerPhone: "6281398765431",
     pickupLocation: "Los B-01, Pasar Arjawinangun",
     dropoffAddress: "Jl. Raya Jungjang No. 12",
     shippingMode: "scheduled",
     fee: 8000,
-    status: "diambil",
+    codAmount: 68000,
+    status: "diambil_toko",
+    acceptedAt: new Date(Date.now() - 5400000).toISOString(),
+    pickedUpAt: new Date(Date.now() - 3600000).toISOString(),
     updatedAt: new Date(Date.now() - 3600000).toISOString(),
   },
   {
@@ -213,12 +256,21 @@ const DEFAULT_DELIVERIES: DeliveryTask[] = [
     orderId: "640000000000000000000012",
     courierId: "kurir-01",
     courierName: "Rizky Pratama",
+    shopName: "Toko Beras Subur Arjawinangun",
+    shopPhone: "6281222333414",
+    buyerName: "Bapak Hendra",
+    buyerPhone: "6281398765499",
     pickupLocation: "Ruko F-01, Pasar Arjawinangun",
     dropoffAddress: "Perum Arjawinangun Asri Blok C-4",
     shippingMode: "combined",
     fee: 10000,
-    status: "selesai",
-    proofNote: "Diterima oleh keluarga di teras rumah.",
+    codAmount: 145000,
+    status: "dibayar",
+    proofNote: "Diterima oleh keluarga di teras rumah & dibayar tunai pas.",
+    acceptedAt: new Date(Date.now() - 90000000).toISOString(),
+    pickedUpAt: new Date(Date.now() - 88800000).toISOString(),
+    arrivedAt: new Date(Date.now() - 86700000).toISOString(),
+    paidAt: new Date(Date.now() - 86400000).toISOString(),
     updatedAt: new Date(Date.now() - 86400000).toISOString(),
   },
 ];
@@ -357,32 +409,25 @@ export const ecosystemState: EcosystemState = {
   },
   disputes: [...DEFAULT_DISPUTES],
   deliveries: [...DEFAULT_DELIVERIES],
-  donations: [
+  feedbacks: [
     {
-      _id: "don-001",
-      donorName: "Hamba Allah",
-      program: "Biaya Server & Infrastruktur",
-      amount: 50000,
-      message: "Semoga server Pasar Arjawinangun selalu cepat dan lancar.",
-      method: "QRIS (Simulasi)",
-      createdAt: new Date(Date.now() - 86400000 * 3).toISOString(),
-    },
-    {
-      _id: "don-002",
-      donorName: "Warga Tegalgubug",
-      program: "Pengembangan Fitur Aplikasi & APK",
-      amount: 25000,
-      message: "Dukung terus pengembangan aplikasi lokal untuk UMKM kita.",
-      method: "QRIS (Simulasi)",
+      _id: "fb-001",
+      senderName: "Warga Jungjang",
+      senderContact: "0812****321",
+      category: "Katalog & Produk",
+      message: "Semoga semakin banyak kios sembako dan kuliner khas yang bergabung agar pilihan makin lengkap.",
+      rating: 5,
+      status: "selesai",
+      adminNote: "Terima kasih atas masukannya, onboarding pedagang terus berjalan.",
       createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
     },
     {
-      _id: "don-003",
-      donorName: "Komunitas Pedagang Pasar",
-      program: "Dukungan Operasional & Onboarding UMKM",
-      amount: 100000,
-      message: "Bantu pendampingan pedagang kios baru masuk digital.",
-      method: "QRIS (Simulasi)",
+      _id: "fb-002",
+      senderName: "Siti Rahma",
+      category: "Kurir & Pengantaran",
+      message: "Alur pelacakan kurir lokal dari ambil sampai dibayar COD sangat membantu.",
+      rating: 5,
+      status: "ditinjau",
       createdAt: new Date(Date.now() - 86400000).toISOString(),
     },
   ],
@@ -419,7 +464,14 @@ function hydrateEcosystemFromDisk() {
       ecosystemState.couriers = parsed.couriers;
     }
     if (Array.isArray(parsed.services) && parsed.services.length > 0) {
-      ecosystemState.services = parsed.services;
+      ecosystemState.services = parsed.services.map((svc: any) => {
+        const seedMatch = DEMO_SERVICES.find((d) => d._id === svc._id);
+        return {
+          ...svc,
+          skillCategory: svc.skillCategory || seedMatch?.skillCategory || "Jasa Lainnya",
+          phone: svc.phone || seedMatch?.phone || "",
+        };
+      });
     }
     if (Array.isArray(parsed.serviceBookings)) {
       ecosystemState.serviceBookings = parsed.serviceBookings;
@@ -469,16 +521,27 @@ function hydrateEcosystemFromDisk() {
       ecosystemState.disputes = parsed.disputes;
     }
     if (Array.isArray(parsed.deliveries)) {
-      ecosystemState.deliveries = parsed.deliveries;
+      const legacyMap: Record<string, DeliveryStatus> = {
+        siap_ambil: "siap_ambil",
+        menuju_toko: "menuju_toko",
+        diambil: "diambil_toko",
+        diambil_toko: "diambil_toko",
+        diantar: "diantar",
+        sudah_sampai: "sudah_sampai",
+        selesai: "dibayar",
+        dibayar: "dibayar",
+      };
+      ecosystemState.deliveries = parsed.deliveries.map((d: any) => {
+        const seed = DEFAULT_DELIVERIES.find((s) => s._id === d._id);
+        return {
+          ...seed,
+          ...d,
+          status: legacyMap[String(d.status)] || "siap_ambil",
+        };
+      });
     }
-    if (Array.isArray(parsed.donations) && parsed.donations.length > 0) {
-      const validPrograms = new Set<string>(DONATION_PROGRAMS);
-      const validDonations = parsed.donations.filter((d: DonationRecord) =>
-        validPrograms.has(d.program)
-      );
-      if (validDonations.length > 0) {
-        ecosystemState.donations = validDonations;
-      }
+    if (Array.isArray(parsed.feedbacks) && parsed.feedbacks.length > 0) {
+      ecosystemState.feedbacks = parsed.feedbacks;
     }
     if (Array.isArray(parsed.auditLogs)) {
       ecosystemState.auditLogs = parsed.auditLogs;

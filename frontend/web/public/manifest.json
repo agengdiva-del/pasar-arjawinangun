@@ -1,27 +1,39 @@
 {
-  "short_name": "Pasar Arjawinangun",
-  "name": "Pasar Arjawinangun Marketplace",
+  "id": "/",
+  "name": "Pasar Arjawinangun — Katalog & Jasa Lokal",
+  "short_name": "Pasar ARJ",
+  "description": "Katalog jual-beli lokal dan layanan jasa warga Arjawinangun, Kab. Cirebon dengan transaksi COD langsung.",
+  "lang": "id-ID",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#e91e63",
+  "background_color": "#c2185b",
+  "categories": ["shopping", "lifestyle", "business"],
   "icons": [
     {
-      "src": "favicon.ico",
+      "src": "/favicon.ico",
       "sizes": "64x64 48x48 32x32 16x16",
       "type": "image/x-icon"
     },
     {
-      "src": "icons/icon-192.png",
+      "src": "/icons/icon-192.png",
       "type": "image/png",
       "sizes": "192x192",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "icons/icon-512.png",
+      "src": "/icons/icon-512.png",
       "type": "image/png",
       "sizes": "512x512",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
     }
-  ],
-  "start_url": ".",
-  "display": "standalone",
-  "theme_color": "#e91e63",
-  "background_color": "#c2185b"
+  ]
 }

@@ -483,11 +483,37 @@ export const DEMO_COURIERS: CourierSeed[] = [
   { _id: "kurir-05", userId: "courier-demo-05", name: "Yusuf Hidayat", vehicle: "Motor Suzuki Nex", plateNumber: "E 6019 KB", isOnline: true, totalDeliveries: 97, totalEarnings: 1455000 },
 ];
 
+export const SERVICE_SKILL_CATEGORIES = [
+  "Listrik",
+  "Bengkel & Motor",
+  "Potong Rambut & Salon",
+  "Laundry",
+  "AC & Pendingin",
+  "Ledeng & Pompa",
+  "Jahit & Permak",
+  "Las & Bangunan",
+  "Servis HP & Laptop",
+  "Jasa Lainnya",
+] as const;
+
+export type ServiceSkillCategory = (typeof SERVICE_SKILL_CATEGORIES)[number];
+
+export function normalizeWaPhone(raw?: unknown): string {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("0")) return `62${digits.slice(1)}`;
+  if (digits.startsWith("8")) return `62${digits}`;
+  if (digits.startsWith("62")) return digits;
+  return digits.length >= 8 && digits.length <= 15 ? digits : "";
+}
+
 export interface ServiceSeed {
   _id: string;
   providerId: string;
   providerName: string;
   categorySlug: string;
+  skillCategory: ServiceSkillCategory;
+  phone: string;
   title: string;
   description: string;
   basePrice: number;
@@ -499,16 +525,16 @@ export interface ServiceSeed {
 }
 
 export const DEMO_SERVICES: ServiceSeed[] = [
-  { _id: "svc-01", providerId: "prov-01", providerName: "Listrik Kang Slamet", categorySlug: "jasa", title: "Tukang Listrik Panggilan Arjawinangun", description: "Perbaikan korsleting, pemasangan stop kontak, MCB, dan lampu rumah bergaransi.", basePrice: 75000, unitLabel: "per kunjungan", durationMinutes: 60, city: "Arjawinangun", rating: 4.9, completedJobs: 182 },
-  { _id: "svc-02", providerId: "prov-02", providerName: "Bengkel Motor Pantura Jaya", categorySlug: "bengkel", title: "Servis & Ganti Oli Motor di Rumah", description: "Mekanik siap datang untuk servis ringan, ganti oli, cek aki, dan tambal ban tubeless.", basePrice: 85000, unitLabel: "per servis", durationMinutes: 45, city: "Arjawinangun", rating: 4.8, completedJobs: 245 },
-  { _id: "svc-03", providerId: "prov-03", providerName: "Barbershop Mas Raka", categorySlug: "potong-rambut", title: "Potong Rambut Pria Fade & Panggilan", description: "Cukur rapi modern di Ruko Blok L atau booking potong rambut di rumah.", basePrice: 35000, unitLabel: "per orang", durationMinutes: 30, city: "Jungjang, Arjawinangun", rating: 4.9, completedJobs: 310 },
-  { _id: "svc-04", providerId: "prov-04", providerName: "Laundry Bersih Wangi", categorySlug: "jasa", title: "Laundry Antar-Jemput Express 1 Hari", description: "Cuci, kering, setrika rapi, parfum tahan lama dengan jemput gratis area Arjawinangun.", basePrice: 9000, unitLabel: "per kg", durationMinutes: 1440, city: "Tegalgubug", rating: 4.8, completedJobs: 420 },
-  { _id: "svc-05", providerId: "prov-05", providerName: "Sejuk AC Cirebon", categorySlug: "jasa", title: "Cuci & Isi Freon AC Split Rumah", description: "Pembersihan indoor/outdoor, pengecekan kebocoran, dan tambah freon R32/R410.", basePrice: 90000, unitLabel: "per unit", durationMinutes: 60, city: "Arjawinangun", rating: 4.9, completedJobs: 164 },
-  { _id: "svc-06", providerId: "prov-06", providerName: "Salon Cantik Bu Dewi", categorySlug: "potong-rambut", title: "Creambath, Haircut & Rias Wisuda", description: "Perawatan rambut wanita, creambath buah segar, dan tata rias acara keluarga.", basePrice: 65000, unitLabel: "per sesi", durationMinutes: 90, city: "Arjawinangun", rating: 4.8, completedJobs: 138 },
-  { _id: "svc-07", providerId: "prov-07", providerName: "Ledeng & Pompa Mang Eko", categorySlug: "jasa", title: "Perbaikan Pipa Bocor & Pompa Air", description: "Atasi keran patah, pipa mampet, pasang toren air, dan servis pompa rumah tangga.", basePrice: 80000, unitLabel: "per kunjungan", durationMinutes: 60, city: "Panguragan", rating: 4.7, completedJobs: 95 },
-  { _id: "svc-08", providerId: "prov-08", providerName: "Jahit & Permak Bu Nur", categorySlug: "jasa", title: "Jahit Kemeja Batik & Permak Kilat", description: "Terima jahit seragam batik Cirebon, permak celana, dan pasang resleting.", basePrice: 25000, unitLabel: "per potong", durationMinutes: 120, city: "Ciwaringin", rating: 4.9, completedJobs: 210 },
-  { _id: "svc-09", providerId: "prov-09", providerName: "Las & Kanopi Putra Mandiri", categorySlug: "alat-tukang", title: "Jasa Las Pagar, Tralis & Kanopi", description: "Pembuatan dan perbaikan pagar besi, kanopi baja ringan, dan rak usaha toko.", basePrice: 150000, unitLabel: "per survei/dp", durationMinutes: 120, city: "Arjawinangun", rating: 4.8, completedJobs: 74 },
-  { _id: "svc-10", providerId: "prov-10", providerName: "Servis HP & Laptop Arjawinangun", categorySlug: "jasa", title: "Servis LCD HP, Baterai & Install Laptop", description: "Ganti layar LCD, port charger, bersihkan laptop lemot, dan install ulang software.", basePrice: 60000, unitLabel: "per diagnosa", durationMinutes: 60, city: "Arjawinangun", rating: 4.9, completedJobs: 156 },
+  { _id: "svc-01", providerId: "prov-01", providerName: "Listrik Kang Slamet", categorySlug: "jasa", skillCategory: "Listrik", phone: "6281234560101", title: "Tukang Listrik Panggilan Arjawinangun", description: "Perbaikan korsleting, pemasangan stop kontak, MCB, dan lampu rumah bergaransi.", basePrice: 75000, unitLabel: "per kunjungan", durationMinutes: 60, city: "Arjawinangun", rating: 4.9, completedJobs: 182 },
+  { _id: "svc-02", providerId: "prov-02", providerName: "Bengkel Motor Pantura Jaya", categorySlug: "bengkel", skillCategory: "Bengkel & Motor", phone: "6281234560102", title: "Servis & Ganti Oli Motor di Rumah", description: "Mekanik siap datang untuk servis ringan, ganti oli, cek aki, dan tambal ban tubeless.", basePrice: 85000, unitLabel: "per servis", durationMinutes: 45, city: "Arjawinangun", rating: 4.8, completedJobs: 245 },
+  { _id: "svc-03", providerId: "prov-03", providerName: "Barbershop Mas Raka", categorySlug: "potong-rambut", skillCategory: "Potong Rambut & Salon", phone: "6281234560103", title: "Potong Rambut Pria Fade & Panggilan", description: "Cukur rapi modern di Ruko Blok L atau booking potong rambut di rumah.", basePrice: 35000, unitLabel: "per orang", durationMinutes: 30, city: "Jungjang, Arjawinangun", rating: 4.9, completedJobs: 310 },
+  { _id: "svc-04", providerId: "prov-04", providerName: "Laundry Bersih Wangi", categorySlug: "jasa", skillCategory: "Laundry", phone: "6281234560104", title: "Laundry Antar-Jemput Express 1 Hari", description: "Cuci, kering, setrika rapi, parfum tahan lama dengan jemput gratis area Arjawinangun.", basePrice: 9000, unitLabel: "per kg", durationMinutes: 1440, city: "Tegalgubug", rating: 4.8, completedJobs: 420 },
+  { _id: "svc-05", providerId: "prov-05", providerName: "Sejuk AC Cirebon", categorySlug: "jasa", skillCategory: "AC & Pendingin", phone: "6281234560105", title: "Cuci & Isi Freon AC Split Rumah", description: "Pembersihan indoor/outdoor, pengecekan kebocoran, dan tambah freon R32/R410.", basePrice: 90000, unitLabel: "per unit", durationMinutes: 60, city: "Arjawinangun", rating: 4.9, completedJobs: 164 },
+  { _id: "svc-06", providerId: "prov-06", providerName: "Salon Cantik Bu Dewi", categorySlug: "potong-rambut", skillCategory: "Potong Rambut & Salon", phone: "6281234560106", title: "Creambath, Haircut & Rias Wisuda", description: "Perawatan rambut wanita, creambath buah segar, dan tata rias acara keluarga.", basePrice: 65000, unitLabel: "per sesi", durationMinutes: 90, city: "Arjawinangun", rating: 4.8, completedJobs: 138 },
+  { _id: "svc-07", providerId: "prov-07", providerName: "Ledeng & Pompa Mang Eko", categorySlug: "jasa", skillCategory: "Ledeng & Pompa", phone: "6281234560107", title: "Perbaikan Pipa Bocor & Pompa Air", description: "Atasi keran patah, pipa mampet, pasang toren air, dan servis pompa rumah tangga.", basePrice: 80000, unitLabel: "per kunjungan", durationMinutes: 60, city: "Panguragan", rating: 4.7, completedJobs: 95 },
+  { _id: "svc-08", providerId: "prov-08", providerName: "Jahit & Permak Bu Nur", categorySlug: "jasa", skillCategory: "Jahit & Permak", phone: "6281234560108", title: "Jahit Kemeja Batik & Permak Kilat", description: "Terima jahit seragam batik Cirebon, permak celana, dan pasang resleting.", basePrice: 25000, unitLabel: "per potong", durationMinutes: 120, city: "Ciwaringin", rating: 4.9, completedJobs: 210 },
+  { _id: "svc-09", providerId: "prov-09", providerName: "Las & Kanopi Putra Mandiri", categorySlug: "alat-tukang", skillCategory: "Las & Bangunan", phone: "6281234560109", title: "Jasa Las Pagar, Tralis & Kanopi", description: "Pembuatan dan perbaikan pagar besi, kanopi baja ringan, dan rak usaha toko.", basePrice: 150000, unitLabel: "per survei/dp", durationMinutes: 120, city: "Arjawinangun", rating: 4.8, completedJobs: 74 },
+  { _id: "svc-10", providerId: "prov-10", providerName: "Servis HP & Laptop Arjawinangun", categorySlug: "jasa", skillCategory: "Servis HP & Laptop", phone: "6281234560110", title: "Servis LCD HP, Baterai & Install Laptop", description: "Ganti layar LCD, port charger, bersihkan laptop lemot, dan install ulang software.", basePrice: 60000, unitLabel: "per diagnosa", durationMinutes: 60, city: "Arjawinangun", rating: 4.9, completedJobs: 156 },
 ];
 
 export interface VoucherSeed {

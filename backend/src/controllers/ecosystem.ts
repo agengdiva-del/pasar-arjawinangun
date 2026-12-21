@@ -4,22 +4,32 @@ import {
   addNotification,
   computeVoucherDiscount,
   CORE_CATEGORIES,
-  DONATION_PROGRAMS,
+  DELIVERY_STATUS_FLOW,
   ecosystemState,
   ensureCourierProfile,
   ensureLoyaltyAccount,
+  FEEDBACK_CATEGORIES,
   persistEcosystemToDisk,
 } from "../config/ecosystemStore";
-import { inferShopType, normalizeShopType, shopTypeToCategory } from "../data/ecosystem";
+import {
+  inferShopType,
+  normalizeShopType,
+  normalizeWaPhone,
+  SERVICE_SKILL_CATEGORIES,
+  ServiceSkillCategory,
+  shopTypeToCategory,
+} from "../data/ecosystem";
 import { mockOrders, mockProducts, mockUsers, persistStoreToDisk } from "../config/mockStore";
-import { checkSupabaseHealth } from "../config/supabase";
+import { getDataAdapterReport } from "../config/dataAdapter";
 
 export const getEcosystemStatus = async (_req: Request, res: Response) => {
-  const supabase = await checkSupabaseHealth();
+  const report = await getDataAdapterReport();
 
   res.json({
-    mode: supabase.tablesReady ? "supabase" : "demo-local",
-    supabase,
+    mode: report.mode,
+    appRole: report.appRole,
+    supabase: report.supabase,
+    tableMapping: report.tableMapping,
     stats: {
       categories: CORE_CATEGORIES.length,
       shops: ecosystemState.shops.length,
@@ -28,11 +38,9 @@ export const getEcosystemStatus = async (_req: Request, res: Response) => {
       couriers: ecosystemState.couriers.length,
       orders: mockOrders.length,
       bookings: ecosystemState.serviceBookings.length,
+      feedbacks: ecosystemState.feedbacks.length,
     },
-    migrations: [
-      "supabase/migrations/001_init_pasar_arjawinangun.sql",
-      "supabase/migrations/002_pasar_arjawinangun_ecosystem.sql",
-    ],
+    migrations: report.migrations,
   });
 };
 
@@ -73,16 +81,117 @@ export const getShops = (req: Request, res: Response) => {
 export const getServices = (req: Request, res: Response) => {
   const q = String(req.query.q || "").trim().toLowerCase();
   const cat = String(req.query.category || "").trim().toLowerCase();
+  const skill = String(req.query.skillCategory || "").trim().toLowerCase();
   const list = ecosystemState.services.filter((s) => {
     const matchCat = !cat || s.categorySlug === cat;
+    const matchSkill = !skill || String(s.skillCategory || "").toLowerCase() === skill;
     const matchQ =
       !q ||
       s.title.toLowerCase().includes(q) ||
       s.providerName.toLowerCase().includes(q) ||
+      String(s.skillCategory || "").toLowerCase().includes(q) ||
       s.description.toLowerCase().includes(q);
-    return matchCat && matchQ;
+    return matchCat && matchSkill && matchQ;
   });
   res.json(list);
+};
+
+export const getServiceSkillCategories = (_req: Request, res: Response) => {
+  res.json(SERVICE_SKILL_CATEGORIES);
+};
+
+export const getMyService = (req: Request, res: Response) => {
+  const user = req.body?.user;
+  const mine = ecosystemState.services.find(
+    (s) => s.providerId === user._id || s.providerName === user.name
+  );
+  res.json({
+    service: mine || null,
+    skillCategories: SERVICE_SKILL_CATEGORIES,
+  });
+};
+
+export const upsertMyService = (req: Request, res: Response) => {
+  const user = req.body?.user;
+  const rawSkill = req.body?.skillCategory;
+
+  // Strictly enforce ONE single skill category per service provider
+  if (Array.isArray(rawSkill)) {
+    res.status(400);
+    throw new Error("Penyedia jasa hanya boleh memilih 1 kategori keahlian utama.");
+  }
+  const skillStr = String(rawSkill || "").trim();
+  const matchedSkill = SERVICE_SKILL_CATEGORIES.find(
+    (c) => c.toLowerCase() === skillStr.toLowerCase()
+  ) as ServiceSkillCategory | undefined;
+  if (!matchedSkill) {
+    res.status(400);
+    throw new Error("Pilih 1 kategori keahlian jasa yang valid.");
+  }
+
+  const title = String(req.body?.title || "").trim().slice(0, 100);
+  const providerName =
+    String(req.body?.providerName || user.name || "Penyedia Jasa").trim().slice(0, 80);
+  const description = String(req.body?.description || "").trim().slice(0, 400);
+  const city = String(req.body?.city || "Arjawinangun").trim().slice(0, 60);
+  const unitLabel = String(req.body?.unitLabel || "per kunjungan").trim().slice(0, 30);
+  const basePrice = Math.max(5000, Math.round(Number(req.body?.basePrice || 0)));
+  const durationMinutes = Math.max(15, Math.min(1440, Math.round(Number(req.body?.durationMinutes || 60))));
+  const phone = normalizeWaPhone(req.body?.phone || user.phone);
+
+  if (title.length < 4 || description.length < 8) {
+    res.status(400);
+    throw new Error("Nama layanan (min 4 karakter) dan deskripsi (min 8 karakter) wajib diisi.");
+  }
+  if (!phone) {
+    res.status(400);
+    throw new Error("Nomor WhatsApp aktif wajib diisi agar pelanggan dapat menghubungi Anda.");
+  }
+
+  let existing = req.params.id
+    ? ecosystemState.services.find((s) => s._id === req.params.id)
+    : ecosystemState.services.find((s) => s.providerId === user._id);
+
+  if (existing && !user?.isAdmin && existing.providerId !== user._id) {
+    res.status(403);
+    throw new Error("Anda tidak memiliki akses untuk mengubah layanan ini.");
+  }
+
+  if (!existing) {
+    existing = {
+      _id: `svc-u-${String(user._id).slice(-6)}`,
+      providerId: user._id,
+      providerName,
+      categorySlug: "jasa",
+      skillCategory: matchedSkill,
+      phone,
+      title,
+      description,
+      basePrice,
+      unitLabel,
+      durationMinutes,
+      city,
+      rating: 5.0,
+      completedJobs: 0,
+    };
+    ecosystemState.services.unshift(existing);
+  } else {
+    existing.providerName = providerName;
+    existing.skillCategory = matchedSkill;
+    existing.phone = phone;
+    existing.title = title;
+    existing.description = description;
+    existing.basePrice = basePrice;
+    existing.unitLabel = unitLabel;
+    existing.durationMinutes = durationMinutes;
+    existing.city = city;
+  }
+
+  persistEcosystemToDisk();
+  res.json({
+    message: "Profil layanan jasa berhasil disimpan (1 kategori keahlian utama).",
+    service: existing,
+  });
 };
 
 export const getVouchers = (_req: Request, res: Response) => {
@@ -288,8 +397,11 @@ export const createBooking = (req: Request, res: Response) => {
     serviceTitle: svc.title,
     providerId: svc.providerId,
     providerName: svc.providerName,
+    providerPhone: svc.phone,
+    skillCategory: svc.skillCategory,
     buyerId: user._id,
     buyerName: user.name,
+    buyerPhone: normalizeWaPhone(req.body?.buyerPhone || user.phone) || undefined,
     scheduledDate,
     address,
     notes,
@@ -361,25 +473,54 @@ export const updateCourierStatus = (req: Request, res: Response) => {
 };
 
 export const updateDeliveryTask = (req: Request, res: Response) => {
+  const user = req.body?.user;
   const task = ecosystemState.deliveries.find((d) => d._id === req.params.id);
   if (!task) {
     res.status(404);
     throw new Error("Tugas pengantaran tidak ditemukan.");
   }
-  const status = String(req.body?.status || "");
-  if (!["siap_ambil", "diambil", "diantar", "selesai"].includes(status)) {
+  const statusRaw = String(req.body?.status || "");
+  const aliasMap: Record<string, string> = {
+    diambil: "diambil_toko",
+    selesai: "dibayar",
+  };
+  const status = aliasMap[statusRaw] || statusRaw;
+
+  if (!DELIVERY_STATUS_FLOW.includes(status as any)) {
     res.status(400);
-    throw new Error("Status pengantaran tidak valid.");
+    throw new Error(
+      "Status pengantaran tidak valid. Gunakan: siap_ambil, menuju_toko, diambil_toko, diantar, sudah_sampai, dibayar."
+    );
   }
-  const wasDone = task.status === "selesai";
+
+  const currentIdx = DELIVERY_STATUS_FLOW.indexOf(task.status);
+  const nextIdx = DELIVERY_STATUS_FLOW.indexOf(status as any);
+  if (!user?.isAdmin && nextIdx < currentIdx) {
+    res.status(400);
+    throw new Error("Status pengantaran tidak dapat mundur ke tahap sebelumnya.");
+  }
+
+  const activeCourier = ensureCourierProfile(user);
+  if (task.status === "siap_ambil" && status === "menuju_toko") {
+    task.courierId = activeCourier._id;
+    task.courierName = activeCourier.name;
+  }
+
+  const wasPaid = task.status === "dibayar";
+  const nowIso = new Date().toISOString();
   task.status = status as any;
+  if (status === "menuju_toko" && !task.acceptedAt) task.acceptedAt = nowIso;
+  if (status === "diambil_toko" && !task.pickedUpAt) task.pickedUpAt = nowIso;
+  if (status === "sudah_sampai" && !task.arrivedAt) task.arrivedAt = nowIso;
+  if (status === "dibayar" && !task.paidAt) task.paidAt = nowIso;
   if (req.body?.proofNote) {
     task.proofNote = String(req.body.proofNote).trim().slice(0, 240);
   }
-  task.updatedAt = new Date().toISOString();
+  task.updatedAt = nowIso;
 
-  if (status === "selesai" && !wasDone) {
-    const courier = ecosystemState.couriers.find((c) => c._id === task.courierId);
+  if (status === "dibayar" && !wasPaid) {
+    const courier =
+      ecosystemState.couriers.find((c) => c._id === task.courierId) || activeCourier;
     if (courier) {
       courier.totalDeliveries += 1;
       courier.totalEarnings += task.fee;
@@ -387,7 +528,9 @@ export const updateDeliveryTask = (req: Request, res: Response) => {
     const order = mockOrders.find((o) => o._id === task.orderId);
     if (order) {
       order.isDelivered = true;
-      order.deliveredOn = new Date().toISOString();
+      order.deliveredOn = nowIso;
+      order.isPaid = true;
+      order.paidOn = nowIso;
       persistStoreToDisk();
     }
   }
@@ -397,12 +540,16 @@ export const updateDeliveryTask = (req: Request, res: Response) => {
 
 export const getConversations = (req: Request, res: Response) => {
   const user = req.body?.user;
+  const roles: string[] = Array.isArray(user?.roles) ? user.roles : [];
+  const isProvider = roles.includes("provider");
   const list = ecosystemState.conversations.filter(
     (c) =>
       user?.isAdmin ||
       c.buyerId === user._id ||
+      c.shopId === user._id ||
       (user.shopId && c.shopId === user.shopId) ||
-      (user.shopName && c.shopName === user.shopName)
+      (user.shopName && c.shopName === user.shopName) ||
+      (isProvider && c.shopId.startsWith("prov-"))
   );
   res.json(list);
 };
@@ -659,12 +806,14 @@ export const getAdminOverview = (_req: Request, res: Response) => {
       disputesOpen: ecosystemState.disputes.filter((d) => d.status !== "selesai").length,
       bookings: ecosystemState.serviceBookings.length,
       jastip: ecosystemState.jastipRequests.length,
+      feedbackNew: ecosystemState.feedbacks.filter((f) => f.status === "baru").length,
     },
     shops: ecosystemState.shops,
     disputes: ecosystemState.disputes,
     vouchers: ecosystemState.vouchers,
     feedItems: ecosystemState.feedItems,
     jastipRequests: ecosystemState.jastipRequests,
+    feedbacks: ecosystemState.feedbacks.slice(0, 100),
     auditLogs: ecosystemState.auditLogs.slice(0, 50),
   });
 };
@@ -785,61 +934,82 @@ export const adminModerateFeed = (req: Request, res: Response) => {
   res.json(item);
 };
 
-export const getDonations = (_req: Request, res: Response) => {
-  const totalAmount = ecosystemState.donations.reduce((sum, d) => sum + Number(d.amount || 0), 0);
-  const byProgram = DONATION_PROGRAMS.map((program) => {
-    const items = ecosystemState.donations.filter((d) => d.program === program);
-    return {
-      program,
-      count: items.length,
-      totalAmount: items.reduce((sum, d) => sum + Number(d.amount || 0), 0),
-    };
-  });
+export const getFeedbackMeta = (_req: Request, res: Response) => {
   res.json({
-    programs: DONATION_PROGRAMS,
-    isSimulation: true,
-    totalAmount,
-    totalCount: ecosystemState.donations.length,
-    byProgram,
-    donations: ecosystemState.donations.slice(0, 50),
+    categories: FEEDBACK_CATEGORIES,
+    totalCount: ecosystemState.feedbacks.length,
   });
 };
 
-export const createDonation = (req: Request, res: Response) => {
-  const rawName = String(req.body?.donorName || "").trim().slice(0, 60);
-  const donorName = rawName || "Hamba Allah";
-  const programRaw = String(req.body?.program || "").trim();
-  const matchedProgram = DONATION_PROGRAMS.find((p) => p === programRaw);
-  const amount = Math.round(Number(req.body?.amount || 0));
-  const msgText = String(req.body?.message || "").trim().slice(0, 200);
+export const getFeedbacks = (_req: Request, res: Response) => {
+  res.json({
+    categories: FEEDBACK_CATEGORIES,
+    feedbacks: ecosystemState.feedbacks.slice(0, 100),
+  });
+};
 
-  if (!matchedProgram) {
+export const createFeedback = (req: Request, res: Response) => {
+  const senderName =
+    String(req.body?.senderName || "").trim().slice(0, 60) || "Warga Arjawinangun";
+  const senderContact = String(req.body?.senderContact || "").trim().slice(0, 80);
+  const categoryRaw = String(req.body?.category || "").trim();
+  const matchedCategory = FEEDBACK_CATEGORIES.find((c) => c === categoryRaw);
+  const msgText = String(req.body?.message || "").trim().slice(0, 800);
+  const ratingNum = Number(req.body?.rating);
+  const rating =
+    Number.isFinite(ratingNum) && ratingNum >= 1 && ratingNum <= 5
+      ? Math.round(ratingNum)
+      : undefined;
+
+  if (!matchedCategory) {
     res.status(400);
-    throw new Error("Program donasi pengembangan aplikasi tidak valid.");
+    throw new Error("Kategori saran atau laporan tidak valid.");
   }
-  if (!Number.isFinite(amount) || amount < 1000 || amount > 100000000) {
+  if (msgText.length < 6) {
     res.status(400);
-    throw new Error("Nominal donasi harus antara Rp 1.000 hingga Rp 100.000.000.");
+    throw new Error("Isi saran/masukan minimal 6 karakter.");
   }
 
   const record = {
-    _id: `don-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    donorName,
-    program: matchedProgram,
-    amount,
-    ...(msgText ? { message: msgText } : {}),
-    method: "QRIS (Simulasi)" as const,
+    _id: `fb-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    senderName,
+    ...(senderContact ? { senderContact } : {}),
+    category: matchedCategory,
+    message: msgText,
+    ...(rating ? { rating } : {}),
+    status: "baru" as const,
     createdAt: new Date().toISOString(),
   };
 
-  ecosystemState.donations.unshift(record);
-  if (ecosystemState.donations.length > 200) {
-    ecosystemState.donations.length = 200;
+  ecosystemState.feedbacks.unshift(record);
+  if (ecosystemState.feedbacks.length > 300) {
+    ecosystemState.feedbacks.length = 300;
   }
   persistEcosystemToDisk();
 
   res.status(201).json({
-    message: "Terima kasih atas dukungan pengembangan aplikasi Pasar Arjawinangun! (Mode Simulasi)",
-    donation: record,
+    message: "Terima kasih! Saran & masukan Anda telah masuk ke Kotak Saran pengelola Pasar Arjawinangun.",
+    feedback: record,
   });
+};
+
+export const adminUpdateFeedback = (req: Request, res: Response) => {
+  const adminUser = req.body?.user;
+  const item = ecosystemState.feedbacks.find((f) => f._id === req.params.id);
+  if (!item) {
+    res.status(404);
+    throw new Error("Saran tidak ditemukan.");
+  }
+  const status = String(req.body?.status || "");
+  if (!["baru", "ditinjau", "selesai"].includes(status)) {
+    res.status(400);
+    throw new Error("Status saran tidak valid.");
+  }
+  item.status = status as any;
+  if (req.body?.adminNote !== undefined) {
+    item.adminNote = String(req.body.adminNote).trim().slice(0, 300);
+  }
+  addAuditLog(adminUser._id, adminUser.name, "UPDATE_FEEDBACK", `${item._id} -> ${status}`);
+  persistEcosystemToDisk();
+  res.json(item);
 };

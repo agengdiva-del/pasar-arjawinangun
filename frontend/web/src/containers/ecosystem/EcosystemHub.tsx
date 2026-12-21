@@ -20,18 +20,21 @@ import {
 import {
   EnvironmentOutlined,
   LinkOutlined,
+  MessageOutlined,
   PlusOutlined,
   ShopOutlined,
   StarFilled,
   TagOutlined,
   ThunderboltOutlined,
   VideoCameraOutlined,
+  WhatsAppOutlined,
 } from "@ant-design/icons";
 import * as API from "../../services/api";
 import { useAuth } from "../../hooks";
 import { formatRupiah } from "../../utils/format";
 import { getCustomError } from "../../utils/api-helper";
 import { getShopTypeColor, SHOP_TYPES } from "../../utils/roles";
+import { buildSafeWhatsAppUrl } from "../../utils/share";
 import { JastipIcon } from "../../components/JastipIcon";
 
 const { TabPane } = Tabs;
@@ -102,6 +105,8 @@ export const EcosystemHub: FC = () => {
   const [shopCat, setShopCat] = useState("");
   const [shopType, setShopType] = useState("");
   const [jastipShops, setJastipShops] = useState<any[]>([]);
+  const [serviceSkillFilter, setServiceSkillFilter] = useState("");
+  const [serviceSkills, setServiceSkills] = useState<string[]>([]);
 
   const [bookingService, setBookingService] = useState<any>(null);
   const [bookingForm] = Form.useForm();
@@ -125,6 +130,7 @@ export const EcosystemHub: FC = () => {
     API.fetchShops(shopQuery, shopCat, shopType).then((r: any) => setShops(r?.data || [])).catch(() => {});
     API.fetchShops("", "", "Jastip").then((r: any) => setJastipShops(Array.isArray(r?.data) ? r.data : [])).catch(() => {});
     API.fetchServices().then((r: any) => setServices(r?.data || [])).catch(() => {});
+    API.fetchServiceSkillsApi().then((r: any) => setServiceSkills(Array.isArray(r?.data) ? r.data : [])).catch(() => {});
     API.fetchVouchers().then((r: any) => setVouchers(r?.data || [])).catch(() => {});
     API.fetchFeed().then((r: any) => setFeed(r?.data || [])).catch(() => {});
     loadJastip();
@@ -517,46 +523,121 @@ export const EcosystemHub: FC = () => {
           </TabPane>
 
           <TabPane tab={`Booking Jasa (${services.length})`} key="jasa">
-            <Row gutter={[12, 12]}>
-              {services.map((svc) => (
-                <Col xs={24} sm={12} md={8} key={svc._id}>
-                  <Card size="small" className="eco-card">
-                    <div style={{ fontWeight: 700, color: "#222" }}>
-                      <ThunderboltOutlined style={{ color: "#e91e63", marginRight: 5 }} />
-                      {svc.title}
-                    </div>
-                    <div style={{ fontSize: 12, color: "#c2185b", marginTop: 2 }}>
-                      {svc.providerName} · {svc.city}
-                    </div>
-                    <p style={{ fontSize: 12.5, color: "#555", margin: "8px 0" }}>
-                      {svc.description}
-                    </p>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <div>
-                        <strong style={{ color: "#e91e63" }}>
-                          {formatRupiah(svc.basePrice)}
-                        </strong>
-                        <span style={{ fontSize: 11, color: "#777" }}> / {svc.unitLabel}</span>
-                      </div>
-                      <Button
-                        size="small"
-                        type="primary"
-                        className="btn-shopee-solid"
-                        onClick={() => {
-                          setBookingService(svc);
-                          bookingForm.setFieldsValue({
-                            scheduledDate: new Date(Date.now() + 86400000)
-                              .toISOString()
-                              .slice(0, 10),
-                          });
-                        }}
-                      >
-                        Booking
-                      </Button>
-                    </div>
-                  </Card>
-                </Col>
+            <Alert
+              type="info"
+              showIcon
+              style={{
+                marginBottom: 12,
+                background: "#fff0f5",
+                borderColor: "#f8bbd0",
+              }}
+              message="Katalog Jasa Warga — 1 Kategori Keahlian per Penyedia"
+              description="Setiap penyedia jasa fokus pada 1 kategori keahlian utama. Hubungi langsung melalui Chat aplikasi atau WhatsApp sebelum melakukan pemesanan."
+            />
+            <div className="shop-type-grid" style={{ marginBottom: 14 }}>
+              <button
+                type="button"
+                className={`shop-type-chip ${serviceSkillFilter === "" ? "active" : ""}`}
+                onClick={() => setServiceSkillFilter("")}
+              >
+                Semua Keahlian
+              </button>
+              {serviceSkills.map((sk) => (
+                <button
+                  key={sk}
+                  type="button"
+                  className={`shop-type-chip ${serviceSkillFilter === sk ? "active" : ""}`}
+                  onClick={() => setServiceSkillFilter(sk)}
+                >
+                  {sk}
+                </button>
               ))}
+            </div>
+            <Row gutter={[12, 12]}>
+              {services
+                .filter(
+                  (svc) =>
+                    !serviceSkillFilter || svc.skillCategory === serviceSkillFilter
+                )
+                .map((svc) => {
+                  const waHref = buildSafeWhatsAppUrl(
+                    svc.phone,
+                    `Halo ${svc.providerName}, saya tertarik dengan jasa "${svc.title}" di Pasar Arjawinangun.`
+                  );
+                  return (
+                    <Col xs={24} sm={12} md={8} key={svc._id}>
+                      <Card size="small" className="eco-card">
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 6, alignItems: "flex-start" }}>
+                          <div style={{ fontWeight: 700, color: "#222" }}>
+                            <ThunderboltOutlined style={{ color: "#e91e63", marginRight: 5 }} />
+                            {svc.title}
+                          </div>
+                        </div>
+                        <div style={{ margin: "6px 0 4px", display: "flex", gap: 4, flexWrap: "wrap" }}>
+                          <Tag color="magenta">{svc.skillCategory || "Jasa Lainnya"}</Tag>
+                          <Tag color="gold">
+                            <StarFilled /> {svc.rating}
+                          </Tag>
+                        </div>
+                        <div style={{ fontSize: 12, color: "#c2185b" }}>
+                          {svc.providerName} · {svc.city}
+                        </div>
+                        <p style={{ fontSize: 12.5, color: "#555", margin: "8px 0" }}>
+                          {svc.description}
+                        </p>
+                        <div style={{ marginBottom: 8 }}>
+                          <strong style={{ color: "#e91e63" }}>
+                            {formatRupiah(svc.basePrice)}
+                          </strong>
+                          <span style={{ fontSize: 11, color: "#777" }}> / {svc.unitLabel}</span>
+                        </div>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          <Button
+                            size="small"
+                            icon={<MessageOutlined />}
+                            onClick={() =>
+                              history.push(
+                                `/pesan?shop=${encodeURIComponent(svc.providerId)}&shopName=${encodeURIComponent(svc.providerName)}`
+                              )
+                            }
+                          >
+                            Chat
+                          </Button>
+                          {waHref && (
+                            <a href={waHref} target="_blank" rel="noopener noreferrer">
+                              <Button
+                                size="small"
+                                icon={<WhatsAppOutlined />}
+                                style={{
+                                  background: "#25D366",
+                                  borderColor: "#25D366",
+                                  color: "#fff",
+                                }}
+                              >
+                                WhatsApp
+                              </Button>
+                            </a>
+                          )}
+                          <Button
+                            size="small"
+                            type="primary"
+                            className="btn-shopee-solid"
+                            onClick={() => {
+                              setBookingService(svc);
+                              bookingForm.setFieldsValue({
+                                scheduledDate: new Date(Date.now() + 86400000)
+                                  .toISOString()
+                                  .slice(0, 10),
+                              });
+                            }}
+                          >
+                            Booking
+                          </Button>
+                        </div>
+                      </Card>
+                    </Col>
+                  );
+                })}
             </Row>
           </TabPane>
 

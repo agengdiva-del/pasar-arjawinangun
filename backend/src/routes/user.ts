@@ -8,6 +8,7 @@ import {
   getUsers,
   putUpdateUserById,
   deleteUser,
+  deleteMyAccount,
   postOpenOrUpdateShop,
   getPublicShopProfile,
   getOtpConfig,
@@ -69,6 +70,11 @@ router.get("/profile", asyncHandler(protect), asyncHandler(getUserProfile));
 // @route    PUT /api/users/profile
 // @access   Private
 router.put("/profile", asyncHandler(protect), asyncHandler(putUpdateUser));
+
+// @desc     Self-delete authenticated user account (Google Play Store compliance)
+// @route    DELETE /api/users/me
+// @access   Private
+router.delete("/me", asyncHandler(protect), asyncHandler(deleteMyAccount));
 
 // @desc     Get All Users
 // @route    GET /api/users

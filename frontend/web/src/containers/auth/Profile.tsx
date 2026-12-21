@@ -20,11 +20,13 @@ import {
 } from "antd";
 import {
   CarOutlined,
+  CommentOutlined,
+  DeleteOutlined,
   HeartOutlined,
   LockOutlined,
   MailOutlined,
-  QrcodeOutlined,
   SafetyCertificateOutlined,
+  ShareAltOutlined,
   ShopOutlined,
   StarOutlined,
   ThunderboltOutlined,
@@ -32,6 +34,7 @@ import {
   UserSwitchOutlined,
   VerifiedOutlined,
 } from "@ant-design/icons";
+import { shareAppToFriends } from "../../utils/share";
 
 // Redux
 import {
@@ -308,9 +311,17 @@ export const Profile: FC = () => {
                     </Button>
                   </Link>
                 )}
-                <Link to="/donasi">
+                <Link to="/kotak-saran">
                   <Button>
-                    <QrcodeOutlined /> Donasi QRIS
+                    <CommentOutlined /> Kotak Saran
+                  </Button>
+                </Link>
+                <Button onClick={shareAppToFriends}>
+                  <ShareAltOutlined /> Bagikan
+                </Button>
+                <Link to="/hapus-akun">
+                  <Button danger>
+                    <DeleteOutlined /> Hapus Akun
                   </Button>
                 </Link>
               </div>

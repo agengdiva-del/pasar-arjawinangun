@@ -155,6 +155,20 @@ export const Admin: FC = () => {
     }
   };
 
+  const handleUpdateFeedback = async (id: string, status: string) => {
+    try {
+      await API.adminUpdateFeedbackApi(id, {
+        status,
+        adminNote:
+          status === "selesai" ? "Sudah ditinjau dan ditindaklanjuti oleh Admin Pasar." : undefined,
+      });
+      message.success(`Status saran diperbarui ke ${status.toUpperCase()}`);
+      loadEcoOverview();
+    } catch (err: any) {
+      message.error(getCustomError(err).message);
+    }
+  };
+
   const productColumns = [
     { title: "Nama Produk", dataIndex: "name" },
     { title: "Kategori", dataIndex: "category" },
@@ -528,6 +542,45 @@ export const Admin: FC = () => {
                     >
                       {f.isApproved ? "Sembunyikan" : "Tampilkan"}
                     </Button>
+                  ),
+                },
+              ]}
+            />
+          </TabPane>
+
+          <TabPane
+            tab={`Kotak Saran (${ecoOverview?.feedbacks?.length || 0})`}
+            key="feedbacks"
+          >
+            <Table
+              rowKey={(r: any) => r._id}
+              scroll={{ x: true }}
+              dataSource={ecoOverview?.feedbacks || []}
+              columns={[
+                { title: "Pengirim", dataIndex: "senderName" },
+                { title: "Kategori", dataIndex: "category", render: (c: string) => <Tag color="blue">{c}</Tag> },
+                { title: "Pesan / Laporan", dataIndex: "message" },
+                { title: "Kontak", dataIndex: "senderContact", render: (v: string) => v || "-" },
+                {
+                  title: "Status",
+                  dataIndex: "status",
+                  render: (st: string) => (
+                    <Tag color={st === "selesai" ? "green" : st === "ditinjau" ? "gold" : "magenta"}>
+                      {String(st).toUpperCase()}
+                    </Tag>
+                  ),
+                },
+                {
+                  title: "Aksi",
+                  render: (f: any) => (
+                    <div style={{ display: "flex", gap: 4 }}>
+                      <Button size="small" onClick={() => handleUpdateFeedback(f._id, "ditinjau")}>
+                        Tinjau
+                      </Button>
+                      <Button size="small" type="primary" onClick={() => handleUpdateFeedback(f._id, "selesai")}>
+                        Selesai
+                      </Button>
+                    </div>
                   ),
                 },
               ]}
