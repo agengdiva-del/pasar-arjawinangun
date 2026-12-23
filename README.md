@@ -1,132 +1,38 @@
-# Shoe Shoppee
+# Pasar Arjawinangun
 
-## 📃 About The Project
-
-![Shoe Shoppee Landing Screen][screenshot]
-
-An E-Commerece App to buy your favourite brand shoes and make your footwear collection grow.
-
-More images are located inside [documentation directory](documentation/Screens.md)
+Aplikasi toko dan e-commerce berbasis web untuk **Pasar Arjawinangun** yang dibangun menggunakan TypeScript, frontend web modern, dan backend terintegrasi Supabase.
 
 ---
 
-### 💫 Features
+## Fitur Utama
 
-#### Implemented
+- Katalog produk, pencarian, dan navigasi belanja
+- Keranjang belanja dan alur checkout pesanan
+- Autentikasi dan manajemen akun pengguna (Supabase Auth)
+- Kategori feedback & adapter ekosistem data
+- Panel pengelolaan produk, pesanan, dan pengguna
+- Penyimpanan data fleksibel dengan Supabase dan local storage
 
-* [x] Shopping cart with checkout process.
-* [x] User profile with user's previous orders.
-* [x] Products pagination, search, place order, and review.
-* [x] Seed data (products & users) from the seeder file present.
-* [x] Admin functionality to manage and edit user, products and orders.
+## Tech Stack
 
-#### Not Implemented
+- **Bahasa:** TypeScript (92.9%), CSS (5.7%)
+- **Frontend:** Web app (`frontend/web`)
+- **Backend:** Server module & autentikasi (`backend`)
+- **Database & Auth:** Supabase (`supabase`)
+- **Package Manager / Runtime:** Bun (`bun.lock`) / Node.js (`start-dev.js`)
+- **CI/CD:** GitHub Actions (`.github/workflows`)
 
-* [ ] Responsive UI.
-* [ ] Online Payment functionality.
-* [ ] Delete a User without being admin.
-* [ ] Filter products based on type and category.
-* [ ] Image upload when adding a new Product by Admin.
+## Struktur Folder
 
-### 🏗️ Built With
-
-* ⚛️ [React](https://reactjs.org/)
-* 🎨 [Ant Design](https://ant.design/)
-* 📡 [NodeJs](https://nodejs.org/en/)
-* 🗃 [MongoDB](https://www.mongodb.com/1)
-* 🏷 [TypeScript](https://www.typescriptlang.org/)
-
----
-
-## 🧩 Getting Started
-
-To get a local copy up and running follow these simple steps.
-
-### Starting the development server with docker 🐳
-
-#### Prerequisites
-
-Make sure you have Docker and docker-compose installed on your machine.
-
-#### Steps to start the server
-
-1. Add environment variable `MONGO_URI` in backend directory.
-2. Run the following command in  the project directory itself.
-
-      ```sh
-      docker-compose up --build
-      ```
-
-3. Open <http://localhost:8080> to view it in the browser.
-
-### Starting the development server without docker 📡
-
-#### Prerequisites
-
-Make sure you have Node and TypeScript installed on your machine.
-
-> **_NOTE:_**
->
->_The project was made with node version 14.15._
-
-#### Steps to start the server
-
-1. Add environment files in both backend and frontend/web directories.
-
-      `backend/.env` file
-
-      ```env
-      NODE_ENV = development
-      PORT = 5000
-      MONGO_URI = <URI>
-      JWT_SECRET = <Secret Key>
-      ```
-
-      `frontend/web/.env` file
-
-      ```env
-      NODE_ENV = "development"
-      REACT_APP_PRODUCTION_API_ENDPOINT = "production_url"
-      REACT_APP_DEVELOPMENT_API_ENDPOINT = "http://localhost:5000"
-      ```
-
-2. To install all the dependencies run the following command in both backend and frontend/web directory.
-
-      ```sh
-      yarn install
-      ```
-
-3. Change the import in `index.css` file to default ant design styles or customize your css in the `theme.less` file and generate your css with the following command in the `frontend/web/src/styles` directory.
-
-      ```sh
-      lessc --js theme.less theme.css
-      ```
-
-      > **_NOTE:_** _Make sure you have installed `less` globally_
-
-4. Run the following command in  the backend directory to start both server and React app.
-
-      ```sh
-      yarn dev
-      ```
-
-5. Open <http://localhost:3000> to view it in the browser.
-
-<!-- ## 🚀 Deployment
-
-The project is deployed on Heroku -> [link][deployedproject] -->
-
-## 🔐 License
-
-This project is licensed under the MIT License - see the [LICENSE.md](LICENSE.md) file for details
-
-## 👏 Acknowledgements
-
-* Anish Kargoankar's article for React starter template -> [link to article][article]
-* Brad Traversy's Proshop repository for the backend and frontend flow -> [link to repo][repo]
-
-<!-- MARKDOWN LINKS & IMAGES -->
-[screenshot]: documentation/images/1.png
-[article]: https://dev.to/anishkargaonkar/structuring-react-application-for-scale-part-i-8bm
-[repo]:https://github.com/bradtraversy/proshop_mern
-<!-- [deployedproject]: -->
+```text
+pasar-arjawinangun/
+├── .github/workflows/     # Konfigurasi build & workflow GitHub Actions
+├── backend/               # Modul server backend & autentikasi Supabase
+├── frontend/web/          # Aplikasi web frontend
+├── public/assets/         # Aset statis publik
+├── src/assets/images/     # Aset gambar sumber
+├── supabase/              # Konfigurasi & skema Supabase
+├── .env.example           # Contoh konfigurasi environment variable
+├── LICENSE.md             # Lisensi MIT
+├── package.json           # Dependensi & script proyek
+└── start-dev.js           # Script untuk menjalankan development server
