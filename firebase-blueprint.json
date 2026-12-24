@@ -1,0 +1,573 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile and marketplace preferences stored per authenticated UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "role": {
+          "type": "string",
+          "enum": ["buyer", "seller", "courier", "provider", "admin"]
+        },
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "enum": ["buyer", "seller", "courier", "provider", "admin"]
+          }
+        },
+        "isAdmin": {
+          "type": "boolean"
+        },
+        "hasShop": {
+          "type": "boolean"
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "shopType": {
+          "type": "string",
+          "enum": ["UMKM Lokal", "Elektronik", "Kuliner", "Fashion", "Jastip"]
+        },
+        "shopCity": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "shopDescription": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "points": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "email", "role", "roles", "isAdmin", "hasShop", "points", "createdAt", "updatedAt"]
+    },
+    "Shop": {
+      "title": "Shop",
+      "description": "Public storefront directory entry for Pasar Arjawinangun merchants.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "blockLocation": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "shopType": {
+          "type": "string",
+          "enum": ["UMKM Lokal", "Elektronik", "Kuliner", "Fashion", "Jastip"]
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["Reguler", "Star", "Mall"]
+        },
+        "isOpen": {
+          "type": "boolean"
+        },
+        "isVerified": {
+          "type": "boolean"
+        },
+        "rating": {
+          "type": "number"
+        },
+        "totalSold": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "name", "city", "shopType", "tier", "isOpen", "isVerified", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Public catalog item for COD purchase in Pasar Arjawinangun.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "shopType": {
+          "type": "string",
+          "enum": ["UMKM Lokal", "Elektronik", "Kuliner", "Fashion", "Jastip"]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 150
+        },
+        "brand": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "price": {
+          "type": "number"
+        },
+        "originalPrice": {
+          "type": "number"
+        },
+        "count": {
+          "type": "number"
+        },
+        "soldCount": {
+          "type": "number"
+        },
+        "flashSaleActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "shopId", "shopName", "name", "category", "description", "price", "count", "soldCount", "createdAt", "updatedAt"]
+    },
+    "Service": {
+      "title": "Service",
+      "description": "Local service listing with exactly ONE primary skill category, Chat, and WhatsApp contact.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "providerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "providerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "skillCategory": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[0-9+\\-\\s]{6,24}$"
+        },
+        "basePrice": {
+          "type": "number"
+        },
+        "unitLabel": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "providerId", "providerName", "skillCategory", "title", "description", "phone", "basePrice", "unitLabel", "city", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "COD order record owned by a buyer, with loyalty points tracking.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "buyerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "buyerName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["COD (Bayar di Tempat)"]
+        },
+        "itemsPrice": {
+          "type": "number"
+        },
+        "shippingPrice": {
+          "type": "number"
+        },
+        "discountAmount": {
+          "type": "number"
+        },
+        "pointsUsed": {
+          "type": "number"
+        },
+        "pointsDiscount": {
+          "type": "number"
+        },
+        "totalPrice": {
+          "type": "number"
+        },
+        "totalItems": {
+          "type": "number"
+        },
+        "shippingCity": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "shippingAddressText": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["menunggu", "diproses", "diantar", "selesai", "dibatalkan"]
+        },
+        "isPaid": {
+          "type": "boolean"
+        },
+        "isDelivered": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "buyerId", "paymentMethod", "itemsPrice", "shippingPrice", "totalPrice", "totalItems", "status", "isPaid", "isDelivered", "createdAt", "updatedAt"]
+    },
+    "Delivery": {
+      "title": "Delivery",
+      "description": "6-stage local courier delivery task (siap_ambil -> menuju_toko -> diambil_toko -> diantar -> sudah_sampai -> dibayar).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "buyerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "courierId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "courierName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "pickupLocation": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "dropoffAddress": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "fee": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["siap_ambil", "menuju_toko", "diambil_toko", "diantar", "sudah_sampai", "dibayar"]
+        },
+        "proofNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "orderId", "buyerId", "courierId", "pickupLocation", "dropoffAddress", "fee", "status", "createdAt", "updatedAt"]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Kotak Saran & Laporan submissions from Pasar Arjawinangun users.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Saran Fitur", "Laporan Toko", "Laporan Kurir", "Laporan Jasa", "Kendala Teknis", "Lainnya"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1500
+        },
+        "rating": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["baru", "diproses", "selesai"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "senderName", "category", "message", "status", "createdAt", "updatedAt"]
+    },
+    "LoyaltyAccount": {
+      "title": "LoyaltyAccount",
+      "description": "Per-user COD cashback points and daily check-in state.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "coins": {
+          "type": "number"
+        },
+        "lastCheckInDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "coins", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Server/console-managed admin role membership document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "required": ["uid", "active"]
+    },
+    "ConnectionTest": {
+      "title": "ConnectionTest",
+      "description": "Startup Firestore reachability test document.",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": ["ok"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles and preferences (owner or admin read/write only)."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Admin RBAC marker documents (read-only by self/admin, never client-writable)."
+    },
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/Shop" },
+      "description": "Public storefront directory (UMKM Lokal, Elektronik, Kuliner, Fashion, Jastip)."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Public product catalog with Flash Sale and COD pricing."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/Service" },
+      "description": "Public single-skill local services directory."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "COD orders scoped to buyer or admin."
+    },
+    "/deliveries/{deliveryId}": {
+      "schema": { "$ref": "#/entities/Delivery" },
+      "description": "6-stage courier workflow tasks scoped to courier, buyer, or admin."
+    },
+    "/feedbacks/{feedbackId}": {
+      "schema": { "$ref": "#/entities/Feedback" },
+      "description": "Kotak Saran & Laporan entries scoped to author or admin."
+    },
+    "/loyalty/{userId}": {
+      "schema": { "$ref": "#/entities/LoyaltyAccount" },
+      "description": "Per-user COD points & daily check-in records scoped to owner or admin."
+    },
+    "/test/{docId}": {
+      "schema": { "$ref": "#/entities/ConnectionTest" },
+      "description": "Startup Firestore connection probe document."
+    }
+  }
+}

@@ -15,6 +15,7 @@
     "@types/react-router-dom": "^5.1.7",
     "antd": "^4.10.3",
     "axios": "^0.21.1",
+    "firebase": "^9.23.0",
     "less": "^4.1.1",
     "react": "^17.0.1",
     "react-dom": "^17.0.1",
@@ -28,8 +29,8 @@
   },
   "scripts": {
     "build:theme": "lessc --js ./src/styles/theme.less ./src/styles/theme.css",
-    "start": "npm run build:theme && NODE_OPTIONS=\"--max-old-space-size=4096 --openssl-legacy-provider\" PORT=3000 HOST=0.0.0.0 react-scripts start",
-    "build": "npm run build:theme && NODE_OPTIONS=\"--max-old-space-size=4096 --openssl-legacy-provider\" react-scripts build",
+    "start": "npm run build:theme && NODE_OPTIONS=\"--max-old-space-size=2048 --openssl-legacy-provider\" PORT=3000 HOST=0.0.0.0 react-scripts start",
+    "build": "npm run build:theme && NODE_OPTIONS=\"--max-old-space-size=2048 --openssl-legacy-provider\" react-scripts build",
     "test": "react-scripts test",
     "eject": "react-scripts eject"
   },

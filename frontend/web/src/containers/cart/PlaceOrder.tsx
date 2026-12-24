@@ -41,6 +41,7 @@ import { useCart, useOrder } from "../../hooks";
 import { applyVoucherApi, fetchWalletLoyalty } from "../../services/api";
 import { formatRupiah } from "../../utils/format";
 import { getCustomError } from "../../utils/api-helper";
+import { createFirebaseCodOrder } from "../../services/firebaseService";
 
 const COD_PAYMENT_METHOD = "COD (Bayar di Tempat)";
 const POINT_VALUE_IDR = 100;
@@ -180,6 +181,25 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
           ? orders[orders.length - 1]
           : null;
       if (createdOrder?._id) {
+        createFirebaseCodOrder({
+          id: createdOrder._id,
+          itemsPrice,
+          shippingPrice: computedShipping,
+          discountAmount: discount,
+          pointsUsed: effectivePointsUsed,
+          pointsDiscount,
+          totalPrice: finalTotal,
+          totalItems,
+          shippingCity: shippingAddress?.city || "Arjawinangun",
+          shippingAddressText: [
+            shippingAddress?.address,
+            shippingAddress?.city,
+            shippingAddress?.state,
+            shippingAddress?.pincode,
+          ]
+            .filter(Boolean)
+            .join(", "),
+        }).catch(() => undefined);
         history.push(`/orders/${createdOrder._id}`);
       } else {
         history.push("/profile");

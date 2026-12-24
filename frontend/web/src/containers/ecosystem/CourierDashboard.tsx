@@ -21,6 +21,10 @@ import {
   WhatsAppOutlined,
 } from "@ant-design/icons";
 import * as API from "../../services/api";
+import {
+  advanceFirebaseDeliveryStatus,
+  CourierStage,
+} from "../../services/firebaseService";
 import { useAuth } from "../../hooks";
 import { formatRupiah } from "../../utils/format";
 import { getCustomError } from "../../utils/api-helper";
@@ -98,16 +102,22 @@ export const CourierDashboard: FC = () => {
   const updateTask = async (taskId: string, nextStatus: string) => {
     setUpdatingId(taskId);
     try {
+      const proof =
+        proofNotes[taskId] ||
+        (nextStatus === "dibayar"
+          ? "Pesanan diserahkan & pembayaran COD diterima tunai."
+          : nextStatus === "sudah_sampai"
+          ? "Kurir tiba di alamat pembeli."
+          : undefined);
       await API.updateDeliveryTaskApi(taskId, {
         status: nextStatus,
-        proofNote:
-          proofNotes[taskId] ||
-          (nextStatus === "dibayar"
-            ? "Pesanan diserahkan & pembayaran COD diterima tunai."
-            : nextStatus === "sudah_sampai"
-            ? "Kurir tiba di alamat pembeli."
-            : undefined),
+        proofNote: proof,
       });
+      advanceFirebaseDeliveryStatus(
+        taskId,
+        nextStatus as CourierStage,
+        proof
+      ).catch(() => undefined);
       const label = STATUS_META[nextStatus]?.label || nextStatus;
       message.success(`Status diperbarui: ${label}`);
       loadTasks();

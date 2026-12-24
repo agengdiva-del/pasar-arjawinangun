@@ -41,16 +41,21 @@ import * as API from "../../services/api";
 
 // Custom Hooks
 import { useAuth, useCart } from "../../hooks";
+import { useFirebase } from "../../components/FirebaseProvider";
+import { syncSampleCatalogToFirebase } from "../../services/firebaseService";
+import { GoogleOutlined } from "@ant-design/icons";
 
 export const Header: FC = () => {
   const dispatch = useDispatch();
 
   const { authState } = useAuth();
   const { cartState } = useCart();
+  const firebase = useFirebase();
 
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [ecoStatus, setEcoStatus] = useState<any>(null);
   const [unreadNotifs, setUnreadNotifs] = useState(0);
+  const [syncingFirebase, setSyncingFirebase] = useState(false);
 
   const qty = Array.isArray(cartState.cartList)
     ? cartState.cartList.reduce((acc, item) => acc + item.qty, 0)
@@ -77,8 +82,12 @@ export const Header: FC = () => {
 
   const logout = () => {
     message.success("Anda berhasil keluar dari akun.");
-    dispatch(logoutUser());
-    dispatch(clearUserProfile());
+    if (firebase.firebaseUser) {
+      firebase.signOutFirebase().catch(() => undefined);
+    } else {
+      dispatch(logoutUser());
+      dispatch(clearUserProfile());
+    }
     dispatch(clearCart());
     dispatch(clearOrders());
     if (authState.auth?.isAdmin) {
@@ -156,7 +165,31 @@ export const Header: FC = () => {
     </Menu>
   );
 
-  const isSupabaseLive = ecoStatus?.mode === "supabase";
+  const isFirebaseLive =
+    firebase.configured && firebase.connectionState === "connected";
+
+  const handleGoogleLogin = async () => {
+    try {
+      const user = await firebase.signInWithGoogle();
+      if (user) {
+        message.success(`Terhubung ke Firebase sebagai ${user.displayName || user.email}`);
+      }
+    } catch (err: any) {
+      message.error(err?.message || "Gagal masuk dengan Google Firebase.");
+    }
+  };
+
+  const handleSyncSample = async () => {
+    setSyncingFirebase(true);
+    try {
+      const res = await syncSampleCatalogToFirebase();
+      message.success(`${res.syncedDocs} data contoh berhasil disinkronkan ke Firestore.`);
+    } catch (err: any) {
+      message.error(err?.message || "Gagal sinkronisasi ke Firestore.");
+    } finally {
+      setSyncingFirebase(false);
+    }
+  };
 
   return (
     <div className="header-inner">
@@ -176,10 +209,10 @@ export const Header: FC = () => {
           type="button"
           className="nav-status-btn desktop-only-auth"
           onClick={() => setStatusModalOpen(true)}
-          title="Status Koneksi Supabase"
+          title="Status Koneksi Firebase"
         >
           <DatabaseOutlined />
-          <span>{isSupabaseLive ? "Supabase" : "Demo Lokal"}</span>
+          <span>{isFirebaseLive ? "Firebase" : "Demo Lokal"}</span>
         </button>
 
         <Link to="/jelajah" className="nav-action-link desktop-only-auth">
@@ -246,24 +279,35 @@ export const Header: FC = () => {
           </Dropdown>
         ) : (
           <>
+            {firebase.configured && (
+              <Button
+                className="nav-btn-solid desktop-only-auth"
+                onClick={handleGoogleLogin}
+              >
+                <GoogleOutlined />
+                Masuk Google
+              </Button>
+            )}
             <Link to="/login" className="desktop-only-auth">
-              <Button className="nav-btn-solid">
+              <Button className={firebase.configured ? "nav-btn-outline" : "nav-btn-solid"}>
                 <LoginOutlined />
-                Masuk
+                {firebase.configured ? "Demo" : "Masuk"}
               </Button>
             </Link>
-            <Link to="/register" className="desktop-only-auth">
-              <Button className="nav-btn-outline">
-                <UserAddOutlined />
-                Daftar
-              </Button>
-            </Link>
+            {!firebase.configured && (
+              <Link to="/register" className="desktop-only-auth">
+                <Button className="nav-btn-outline">
+                  <UserAddOutlined />
+                  Daftar
+                </Button>
+              </Link>
+            )}
           </>
         )}
       </div>
 
       <Modal
-        title="Status Koneksi Backend & Supabase"
+        title="Status Koneksi Firebase Firestore & Auth"
         visible={statusModalOpen}
         onCancel={() => setStatusModalOpen(false)}
         footer={[
@@ -275,21 +319,58 @@ export const Header: FC = () => {
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div>
             Mode Aktif:{" "}
-            <Tag color={isSupabaseLive ? "green" : "magenta"}>
-              {isSupabaseLive ? "Tersambung ke Supabase" : "Mode Demo Lokal (Fallback Aman)"}
+            <Tag color={isFirebaseLive ? "green" : "magenta"}>
+              {isFirebaseLive
+                ? "Tersambung ke Firebase Auth & Firestore"
+                : "Mode Demo Lokal (Fallback Aman)"}
             </Tag>
           </div>
-          {ecoStatus?.supabase?.tableError && (
-            <div style={{ fontSize: 12.5, color: "#c2185b", lineHeight: 1.5 }}>
-              Kode diagnostik: <strong>{ecoStatus.supabase.tableError}</strong>
-              {ecoStatus?.supabase?.hint ? (
-                <> — {ecoStatus.supabase.hint}</>
-              ) : (
+          {firebase.userProfile && (
+            <div style={{ fontSize: 12.5, color: "#444" }}>
+              Peran Firestore aktif:{" "}
+              {firebase.userProfile.roles.map((r) => (
+                <Tag key={r} color={r === "admin" ? "red" : "blue"}>
+                  {r}
+                </Tag>
+              ))}
+            </div>
+          )}
+          {firebase.configured && (
+            <div style={{ fontSize: 12.5, color: "#444", lineHeight: 1.6 }}>
+              Project: <strong>{firebase.projectId}</strong> · Sumber:{" "}
+              <strong>
+                {firebase.configSource === "env"
+                  ? "frontend/web/.env"
+                  : "firebase-applet-config.json"}
+              </strong>
+              <br />
+              Akun Firebase:{" "}
+              <strong>
+                {firebase.firebaseUser
+                  ? firebase.firebaseUser.email || firebase.firebaseUser.displayName
+                  : "Belum terhubung"}
+              </strong>
+            </div>
+          )}
+          {firebase.configured && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {firebase.firebaseUser ? (
                 <>
-                  {" "}
-                  (periksa <code>SUPABASE_SERVICE_ROLE_KEY</code> atau jalankan
-                  migrasi SQL di Supabase SQL Editor).
+                  <Button
+                    type="primary"
+                    loading={syncingFirebase}
+                    onClick={handleSyncSample}
+                  >
+                    Sinkronkan Contoh ke Firestore
+                  </Button>
+                  <Button onClick={() => firebase.signOutFirebase()}>
+                    Keluar Google Firebase
+                  </Button>
                 </>
+              ) : (
+                <Button type="primary" onClick={handleGoogleLogin}>
+                  Masuk dengan Google (Firebase Auth)
+                </Button>
               )}
             </div>
           )}
@@ -310,23 +391,25 @@ export const Header: FC = () => {
               fontSize: 12.5,
             }}
           >
-            <strong>Panduan Konfigurasi & Migrasi Supabase:</strong>
+            <strong>Konfigurasi Firebase Frontend (Opsional via .env):</strong>
             <ol style={{ paddingLeft: 18, margin: "6px 0 0", lineHeight: 1.6 }}>
               <li>
-                Atur di Environment Variables / Secrets:{" "}
-                <code>SUPABASE_URL</code>, <code>SUPABASE_PUBLISHABLE_KEY</code>,{" "}
-                <code>SUPABASE_SERVICE_ROLE_KEY</code> (opsional:{" "}
-                <code>DATABASE_URL</code> untuk migrasi otomatis).
+                Atur di <code>frontend/web/.env</code>:{" "}
+                <code>REACT_APP_FIREBASE_API_KEY</code>,{" "}
+                <code>REACT_APP_FIREBASE_PROJECT_ID</code>,{" "}
+                <code>REACT_APP_FIREBASE_APP_ID</code>, dan{" "}
+                <code>REACT_APP_FIREBASE_DATABASE_ID</code>.
               </li>
               <li>
-                Jalankan{" "}
-                <code>supabase/migrations/001_init_pasar_arjawinangun.sql</code>
+                Jika dikosongkan, aplikasi otomatis memakai konfigurasi proyek
+                Firebase yang terpasang atau fallback ke data lokal/mock tanpa error.
               </li>
               <li>
-                Jalankan{" "}
-                <code>supabase/migrations/002_pasar_arjawinangun_ecosystem.sql</code>
+                Koleksi Firestore mencakup: <code>products</code>,{" "}
+                <code>shops</code>, <code>services</code>,{" "}
+                <code>deliveries</code> (6 tahap), <code>feedbacks</code>,{" "}
+                <code>orders</code>, <code>loyalty</code>, dan <code>users</code>.
               </li>
-              <li>Restart server setelah memperbarui environment variables.</li>
             </ol>
           </div>
         </div>

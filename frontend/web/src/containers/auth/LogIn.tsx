@@ -5,13 +5,14 @@ import { Link, useHistory } from "react-router-dom";
 
 // UI Library
 import { Alert, Button, Divider, Form, Input, message } from "antd";
-import { LockOutlined, LoginOutlined, UserOutlined } from "@ant-design/icons";
+import { GoogleOutlined, LockOutlined, LoginOutlined, UserOutlined } from "@ant-design/icons";
 
 // Redux
 import { clearAuthError, loginAuthRequest } from "../../store/actions/actions";
 
 // Custom Hooks
 import { useAuth } from "../../hooks";
+import { useFirebase } from "../../components/FirebaseProvider";
 import { getRoleDashboardPath } from "../../utils/roles";
 
 type submitProps = {
@@ -34,6 +35,8 @@ export const LogIn: FC = () => {
   const [formError, setFormError] = useState<string | null>(null);
 
   const { authState } = useAuth();
+  const firebase = useFirebase();
+  const [googleLoading, setGoogleLoading] = useState(false);
   const { errors, auth, isLoading } = authState;
 
   useEffect(() => {
@@ -69,6 +72,18 @@ export const LogIn: FC = () => {
     dispatch(loginAuthRequest({ email, password: "123456" }));
   };
 
+  const handleGoogleLogin = async () => {
+    setFormError(null);
+    setGoogleLoading(true);
+    try {
+      await firebase.signInWithGoogle();
+    } catch (err: any) {
+      setFormError(err?.message || "Gagal masuk dengan akun Google.");
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
   return (
     <div className="page-shell">
       <div className="form">
@@ -87,6 +102,28 @@ export const LogIn: FC = () => {
               style={{ marginBottom: 14 }}
             />
           ) : null}
+          {firebase.configured && (
+            <>
+              <Button
+                type="primary"
+                size="large"
+                block
+                loading={googleLoading}
+                onClick={handleGoogleLogin}
+                style={{
+                  background: "#e91e63",
+                  borderColor: "#e91e63",
+                  marginBottom: 12,
+                }}
+              >
+                <GoogleOutlined />
+                Masuk dengan Google (Firebase)
+              </Button>
+              <Divider style={{ margin: "8px 0 16px", fontSize: 12, color: "#888" }}>
+                atau masuk manual / demo lokal
+              </Divider>
+            </>
+          )}
           <Form.Item
             name="email"
             rules={[{ required: true, message: "Masukkan email atau nomor HP!" }]}

@@ -5,6 +5,8 @@ import App from "./App";
 
 import { Provider } from "react-redux";
 import { ApplicationState, configureAppStore } from "./store/store";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { FirebaseProvider } from "./components/FirebaseProvider";
 import {
   ProductListInitialState,
   ProductDetailsInitialState,
@@ -28,9 +30,13 @@ const store = configureAppStore(initialState);
 
 ReactDOM.render(
   <React.StrictMode>
-    <Provider store={store}>
-      <App />
-    </Provider>
+    <ErrorBoundary>
+      <Provider store={store}>
+        <FirebaseProvider>
+          <App />
+        </FirebaseProvider>
+      </Provider>
+    </ErrorBoundary>
   </React.StrictMode>,
   document.getElementById("root")
 );

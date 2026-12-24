@@ -12,10 +12,5 @@
     "start": "node start-dev.js",
     "dev": "node start-dev.js",
     "lint": "npm --prefix backend run build -- --noEmit && ./frontend/web/node_modules/.bin/tsc -p frontend/web/tsconfig.json --noEmit"
-  },
-  "dependencies": {
-    "@supabase/supabase-js": "^2.120.0",
-    "@types/pg": "^8.23.1",
-    "pg": "^8.23.1"
   }
 }

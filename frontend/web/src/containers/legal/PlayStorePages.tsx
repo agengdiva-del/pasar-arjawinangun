@@ -5,6 +5,7 @@ import { Alert, Button, Card, Modal, PageHeader, Result, message } from "antd";
 import { DeleteOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import * as API from "../../services/api";
 import { useAuth } from "../../hooks";
+import { useFirebase } from "../../components/FirebaseProvider";
 import {
   clearAdminState,
   clearCart,
@@ -51,7 +52,8 @@ export const PrivacyPolicy: FC = () => {
           <p>
             Kata sandi disimpan dalam bentuk terenkripsi (hash), kunci layanan eksternal hanya dikelola di
             sisi server, dan verifikasi OTP dikirim melalui kanal pilihan Anda (WhatsApp/SMS/Email).
-            Struktur data saat ini menggunakan penyimpanan lokal terkelola yang siap dihubungkan ke Supabase PostgreSQL.
+            Struktur data menggunakan Firebase Firestore &amp; Firebase Authentication dengan fallback
+            penyimpanan lokal otomatis bila mode offline atau kunci Firebase belum diisi.
           </p>
 
           <h3>4. Hak Pengguna &amp; Penghapusan Akun</h3>
@@ -120,6 +122,7 @@ export const AccountDeletion: FC = () => {
   const history = useHistory();
   const dispatch = useDispatch();
   const { authState } = useAuth();
+  const firebase = useFirebase();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleted, setDeleted] = useState(false);
@@ -128,6 +131,9 @@ export const AccountDeletion: FC = () => {
     setDeleting(true);
     try {
       await API.deleteMyAccountApi();
+      if (firebase.firebaseUser) {
+        await firebase.deleteFirebaseAccount().catch(() => undefined);
+      }
       dispatch(clearUserProfile());
       dispatch(clearCart());
       dispatch(clearOrders());

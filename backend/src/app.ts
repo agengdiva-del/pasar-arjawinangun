@@ -13,7 +13,6 @@ import { config } from "dotenv";
 import morgan from "morgan";
 
 import { connectDB } from "./config/db";
-import { checkSupabaseHealth } from "./config/supabase";
 import { notFound, errorHandler } from "./middleware/error";
 
 import { router as orderRoutes } from "./routes/order";
@@ -53,10 +52,11 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
 });
 
 app.get("/api/health", async (_req: Request, res: Response) => {
-  const supabase = await checkSupabaseHealth();
   res.json({
     ok: true,
-    supabase,
+    database: "firebase-client-sdk",
+    auth: "firebase-auth-google",
+    fallbackMode: "local-mock",
   });
 });
 

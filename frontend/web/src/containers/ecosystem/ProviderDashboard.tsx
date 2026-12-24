@@ -23,6 +23,7 @@ import {
   WhatsAppOutlined,
 } from "@ant-design/icons";
 import * as API from "../../services/api";
+import { saveFirebaseService } from "../../services/firebaseService";
 import { useAuth } from "../../hooks";
 import { formatRupiah } from "../../utils/format";
 import { getCustomError } from "../../utils/api-helper";
@@ -115,6 +116,17 @@ export const ProviderDashboard: FC = () => {
         description: vals.description,
       });
       setMyService(res?.data?.service || null);
+      saveFirebaseService({
+        id: res?.data?.service?._id || myService?._id,
+        providerName: vals.providerName || authState.auth?.name || "Mitra Jasa",
+        skillCategory: vals.skillCategory,
+        title: vals.title,
+        description: vals.description,
+        phone: vals.phone,
+        basePrice: Number(vals.basePrice || 50000),
+        unitLabel: vals.unitLabel || "per kunjungan",
+        city: vals.city || "Arjawinangun",
+      }).catch(() => undefined);
       message.success(res?.data?.message || "Profil layanan jasa berhasil disimpan!");
     } catch (err: any) {
       message.error(getCustomError(err).message);

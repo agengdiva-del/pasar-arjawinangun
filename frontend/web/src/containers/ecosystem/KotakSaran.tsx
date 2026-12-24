@@ -22,6 +22,7 @@ import {
   SafetyCertificateOutlined,
 } from "@ant-design/icons";
 import * as API from "../../services/api";
+import { submitFirebaseFeedback } from "../../services/firebaseService";
 import { useAuth } from "../../hooks";
 import { getCustomError } from "../../utils/api-helper";
 import { shareAppToFriends } from "../../utils/share";
@@ -72,6 +73,13 @@ export const KotakSaran: FC = () => {
         message: vals.message,
         rating: vals.rating,
       });
+      submitFirebaseFeedback({
+        id: res?.data?.feedback?._id,
+        senderName: vals.senderName || authState.auth?.name || "Warga Pasar",
+        category: vals.category || "Saran Fitur",
+        message: vals.message,
+        rating: vals.rating,
+      }).catch(() => undefined);
       message.success(
         res?.data?.message || "Terima kasih! Saran Anda telah terkirim."
       );

@@ -21,6 +21,8 @@ import * as API from "../../services/api";
 import { Product } from "../../store/@types";
 import { getCustomError } from "../../utils/api-helper";
 import { getFallbackImage } from "../../utils/format";
+import { useAuth } from "../../hooks";
+import { saveFirebaseProduct } from "../../services/firebaseService";
 
 const CATEGORY_OPTIONS = [
   "Sayur & Bumbu",
@@ -116,6 +118,8 @@ export const SellerProductModal: FC<Props> = ({
   onSaved,
   editingProduct,
 }) => {
+  const { authState } = useAuth();
+  const auth = authState.auth;
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);
   const [previewImage, setPreviewImage] = useState<string>(
@@ -210,13 +214,29 @@ export const SellerProductModal: FC<Props> = ({
         isPromoted: Boolean(values.isPromoted),
       };
 
+      let savedId = editingProduct?._id;
       if (editingProduct?._id) {
         await API.updateProduct({ id: editingProduct._id, ...payload });
         message.success("Produk berhasil diperbarui!");
       } else {
-        await API.createProduct(payload);
+        const res: any = await API.createProduct(payload);
+        savedId = res?.data?._id || res?.data?.product?._id;
         message.success("Produk baru berhasil dipajang di toko Anda!");
       }
+
+      saveFirebaseProduct({
+        id: savedId,
+        shopId: auth?.shopId || (auth?._id ? `shop-${auth._id}` : "shop-umkm-arj"),
+        shopName: auth?.shopName || "Toko Pasar Arjawinangun",
+        shopType: auth?.shopType || "UMKM Lokal",
+        name: payload.name,
+        brand: payload.brand,
+        category: payload.category,
+        description: payload.description,
+        image: payload.image,
+        price: payload.price,
+        count: payload.count,
+      }).catch(() => undefined);
 
       onSaved();
       onClose();

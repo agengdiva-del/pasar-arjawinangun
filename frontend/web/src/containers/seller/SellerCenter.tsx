@@ -44,6 +44,7 @@ import { SellerProductModal } from "./SellerProductModal";
 import { getCustomError } from "../../utils/api-helper";
 import { formatRupiah, getFallbackImage } from "../../utils/format";
 import { SHOP_TYPES, ShopType } from "../../utils/roles";
+import { saveFirebaseShop } from "../../services/firebaseService";
 
 const ShopTypePicker: FC<{
   value?: string;
@@ -167,6 +168,18 @@ export const SellerCenter: FC = () => {
         dispatch(getUserProfileRequest());
         dispatch(getProductListRequest());
       }
+      saveFirebaseShop({
+        id:
+          updatedUser?.shopId ||
+          auth?.shopId ||
+          (updatedUser?._id || auth?._id
+            ? `shop-${String(updatedUser?._id || auth?._id)}`
+            : undefined),
+        name: String(values.shopName || "").trim(),
+        description: String(values.shopDescription || "").trim(),
+        city: String(values.shopCity || "").trim() || "Arjawinangun, Kab. Cirebon",
+        shopType: values.shopType || "UMKM Lokal",
+      }).catch(() => undefined);
       message.success(
         res?.data?.message ||
           (isEdit

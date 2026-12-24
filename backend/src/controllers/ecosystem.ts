@@ -28,9 +28,9 @@ export const getEcosystemStatus = async (_req: Request, res: Response) => {
   res.json({
     mode: report.mode,
     appRole: report.appRole,
-    supabase: report.supabase,
-    supabaseServer: report.supabaseServer,
-    tableMapping: report.tableMapping,
+    provider: report.provider,
+    firebaseConfiguredOnFrontend: report.firebaseConfiguredOnFrontend,
+    collections: report.collections,
     stats: {
       categories: CORE_CATEGORIES.length,
       shops: ecosystemState.shops.length,
@@ -41,7 +41,6 @@ export const getEcosystemStatus = async (_req: Request, res: Response) => {
       bookings: ecosystemState.serviceBookings.length,
       feedbacks: ecosystemState.feedbacks.length,
     },
-    migrations: report.migrations,
   });
 };
 

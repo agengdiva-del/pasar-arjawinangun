@@ -1,14 +1,5 @@
 import { Request, Response } from "express";
 import {
-  fetchSupabaseKeywordStats,
-  fetchSupabaseProductById,
-  fetchSupabaseProducts,
-  generateObjectLikeId,
-  getSupabaseClient,
-  hasSupabaseServiceAccess,
-  isSupabaseTableMissingError,
-} from "../config/supabase";
-import {
   mockProducts,
   nextId,
   persistStoreToDisk,
@@ -73,54 +64,6 @@ function sanitizeSpecs(rawSpecs: unknown): Record<string, string> {
 export const searchProduct = async (req: Request, res: Response) => {
   const kw = String(req.query.keyword || "").trim();
 
-  const sbProducts = await fetchSupabaseProducts();
-  if (sbProducts) {
-    const kwStats = kw ? await fetchSupabaseKeywordStats(kw) : undefined;
-    const ranked = rankProducts(sbProducts, kw, kwStats);
-    if (kw) {
-      recordSearchImpressions(kw, ranked);
-      if (hasSupabaseServiceAccess()) {
-        const client = getSupabaseClient();
-        if (client) {
-          const normalizedKw = kw
-            .toLowerCase()
-            .replace(/[^\p{L}\p{N}\s.-]/gu, " ")
-            .replace(/\s+/g, " ")
-            .trim();
-          Promise.all(
-            ranked.map(async (item) => {
-              await client
-                .from("products")
-                .update({ impressions: item.impressions })
-                .eq("id", item._id);
-              if (normalizedKw) {
-                const { data: existing } = await client
-                  .from("search_keyword_stats")
-                  .select("impressions, clicks, purchases")
-                  .eq("keyword", normalizedKw)
-                  .eq("product_id", item._id)
-                  .maybeSingle();
-                await client.from("search_keyword_stats").upsert(
-                  {
-                    keyword: normalizedKw,
-                    product_id: item._id,
-                    impressions: Number(existing?.impressions || 0) + 1,
-                    clicks: Number(existing?.clicks || 0),
-                    purchases: Number(existing?.purchases || 0),
-                    updated_at: new Date().toISOString(),
-                  },
-                  { onConflict: "keyword,product_id" }
-                );
-              }
-            })
-          ).catch(() => {});
-        }
-      }
-    }
-    res.json(ranked.map(enrichFlashSale));
-    return;
-  }
-
   const ranked = rankProducts(mockProducts, kw).map(enrichFlashSale);
   if (kw) {
     recordSearchImpressions(kw, ranked);
@@ -144,11 +87,6 @@ function enrichFlashSale(item: any) {
 }
 
 export const getAllPoducts = async (_req: Request, res: Response) => {
-  const sbProducts = await fetchSupabaseProducts();
-  if (sbProducts) {
-    res.json(rankProducts(sbProducts, "").map(enrichFlashSale));
-    return;
-  }
   res.json(rankProducts(mockProducts, "").map(enrichFlashSale));
 };
 
@@ -159,9 +97,7 @@ export const getMyProducts = async (req: Request, res: Response) => {
     throw new Error("Silakan masuk terlebih dahulu.");
   }
 
-  const sbProducts = await fetchSupabaseProducts();
-  const source = sbProducts || mockProducts;
-  const items = source.filter((p) => String(p.user) === userId);
+  const items = mockProducts.filter((p) => String(p.user) === userId);
 
   const ranked = rankProducts(items, "").map(enrichFlashSale);
   const totalStock = ranked.reduce((sum, p) => sum + Number(p.count || 0), 0);
@@ -181,15 +117,6 @@ export const getMyProducts = async (req: Request, res: Response) => {
 };
 
 export const getProductById = async (req: Request, res: Response) => {
-  const sbProduct = await fetchSupabaseProductById(req.params.id);
-  if (sbProduct !== undefined) {
-    if (sbProduct) {
-      res.json(enrichFlashSale(rankProducts([sbProduct], "")[0]));
-      return;
-    }
-    res.status(404);
-    throw new Error("❌ Product Not found");
-  }
 
   const product = mockProducts.find((p) => p._id === req.params.id);
   if (product) {
@@ -202,66 +129,6 @@ export const getProductById = async (req: Request, res: Response) => {
 
 export const trackProductClick = async (req: Request, res: Response) => {
   const keyword = String(req.body?.keyword || "").trim();
-
-  if (hasSupabaseServiceAccess()) {
-    const client = getSupabaseClient();
-    if (client) {
-      const { data: prodRow, error } = await client
-        .from("products")
-        .select("id, clicks, impressions")
-        .eq("id", req.params.id)
-        .maybeSingle();
-
-      if (!error) {
-        if (!prodRow) {
-          res.status(404);
-          throw new Error("❌ Product Not found");
-        }
-        const nextClicks = Number(prodRow.clicks || 0) + 1;
-        await client
-          .from("products")
-          .update({ clicks: nextClicks })
-          .eq("id", req.params.id);
-
-        if (keyword) {
-          const normalizedKw = keyword
-            .toLowerCase()
-            .replace(/[^\p{L}\p{N}\s.-]/gu, " ")
-            .replace(/\s+/g, " ")
-            .trim();
-          if (normalizedKw) {
-            const { data: existing } = await client
-              .from("search_keyword_stats")
-              .select("impressions, clicks, purchases")
-              .eq("keyword", normalizedKw)
-              .eq("product_id", req.params.id)
-              .maybeSingle();
-            await client.from("search_keyword_stats").upsert(
-              {
-                keyword: normalizedKw,
-                product_id: req.params.id,
-                impressions: Math.max(1, Number(existing?.impressions || 1)),
-                clicks: Number(existing?.clicks || 0) + 1,
-                purchases: Number(existing?.purchases || 0),
-                updated_at: new Date().toISOString(),
-              },
-              { onConflict: "keyword,product_id" }
-            );
-          }
-        }
-
-        res.json({
-          ok: true,
-          clicks: nextClicks,
-          impressions: Number(prodRow.impressions || 0),
-        });
-        return;
-      }
-      if (!isSupabaseTableMissingError(error)) {
-        throw new Error(error.message);
-      }
-    }
-  }
 
   const product = mockProducts.find((p) => p._id === req.params.id);
   if (!product) {
@@ -318,51 +185,6 @@ export const postProduct = async (req: Request, res: Response) => {
       : "") ||
     `Toko ${authUser.name}`;
   const resolvedShopTier = authUser.shopTier || "Star";
-
-  if (hasSupabaseServiceAccess()) {
-    const client = getSupabaseClient();
-    if (client) {
-      const newId = generateObjectLikeId();
-      const { data: inserted, error } = await client
-        .from("products")
-        .insert({
-          id: newId,
-          user_id: authUser._id,
-          name,
-          image,
-          brand,
-          category,
-          type,
-          description,
-          specs,
-          rating: 0,
-          num_reviews: 0,
-          price: priceNum,
-          count: Math.floor(countNum),
-          sold_count: 0,
-          shop_name: resolvedShopName,
-          shop_tier: resolvedShopTier,
-          chat_response_rate: 96,
-          chat_response_minutes: 5,
-          is_promoted: isPromoted,
-          impressions: 50,
-          clicks: 5,
-          orders_count: 0,
-        })
-        .select("*")
-        .single();
-      if (!error && inserted) {
-        res.status(201).json({
-          message: "Produk berhasil ditambahkan ke etalase toko!",
-          product: inserted,
-        });
-        return;
-      }
-      if (error && !isSupabaseTableMissingError(error)) {
-        throw new Error(error.message);
-      }
-    }
-  }
 
   const createdProduct = {
     _id: nextId(),
@@ -429,61 +251,6 @@ export const putProduct = async (req: Request, res: Response) => {
     throw new Error("Stok produk minimal 0.");
   }
 
-  if (hasSupabaseServiceAccess()) {
-    const client = getSupabaseClient();
-    if (client) {
-      const { data: existing, error: findErr } = await client
-        .from("products")
-        .select("*")
-        .eq("id", req.params.id)
-        .maybeSingle();
-      if (!findErr) {
-        if (!existing) {
-          res.status(404);
-          throw new Error("❌ Product Not found");
-        }
-        if (
-          String(existing.user_id) !== String(authUser._id) &&
-          !authUser.isAdmin
-        ) {
-          res.status(403);
-          throw new Error("Anda tidak memiliki izin mengubah produk toko lain.");
-        }
-        const nextCategory = category ? String(category).trim() : existing.category;
-        const updates: Record<string, any> = {
-          name: name ? String(name).trim() : existing.name,
-          brand: brand ? String(brand).trim() : existing.brand,
-          category: nextCategory,
-          type: type ? String(type).trim() : existing.type,
-          description: description
-            ? String(description).trim()
-            : existing.description,
-          image:
-            image !== undefined
-              ? sanitizeProductImage(image, nextCategory)
-              : existing.image,
-          count: count !== undefined ? Math.floor(Number(count)) : existing.count,
-          price: price !== undefined ? Number(price) : existing.price,
-          specs: specs !== undefined ? sanitizeSpecs(specs) : existing.specs,
-          is_promoted:
-            isPromoted !== undefined
-              ? Boolean(isPromoted)
-              : existing.is_promoted,
-        };
-        const { error: updErr } = await client
-          .from("products")
-          .update(updates)
-          .eq("id", req.params.id);
-        if (updErr) throw new Error(updErr.message);
-        res.json({ message: "✅ Produk berhasil diperbarui!" });
-        return;
-      }
-      if (!isSupabaseTableMissingError(findErr)) {
-        throw new Error(findErr.message);
-      }
-    }
-  }
-
   const product = mockProducts.find((p) => p._id === req.params.id);
   if (!product) {
     res.status(404);
@@ -523,68 +290,6 @@ export const putProduct = async (req: Request, res: Response) => {
 export const postReview = async (req: Request, res: Response) => {
   const { rating, comment } = req.body;
 
-  if (hasSupabaseServiceAccess()) {
-    const client = getSupabaseClient();
-    if (client) {
-      const { data: prodRow, error: prodErr } = await client
-        .from("products")
-        .select("id")
-        .eq("id", req.params.id)
-        .maybeSingle();
-
-      if (!prodErr) {
-        if (!prodRow) {
-          res.status(404);
-          throw new Error("❌ Product Not found");
-        }
-
-        const { data: existingReview } = await client
-          .from("product_reviews")
-          .select("id")
-          .eq("product_id", req.params.id)
-          .eq("user_id", req.body.user._id)
-          .maybeSingle();
-
-        if (existingReview) {
-          res.status(400);
-          throw new Error("❗ Product already reviewed");
-        }
-
-        const { error: insertErr } = await client.from("product_reviews").insert({
-          id: generateObjectLikeId(),
-          product_id: req.params.id,
-          user_id: req.body.user._id,
-          name: req.body.user.name,
-          rating: Number(rating),
-          comment,
-        });
-        if (insertErr) throw new Error(insertErr.message);
-
-        const { data: allReviews } = await client
-          .from("product_reviews")
-          .select("rating")
-          .eq("product_id", req.params.id);
-
-        const count = Array.isArray(allReviews) ? allReviews.length : 1;
-        const avg =
-          count > 0 && Array.isArray(allReviews)
-            ? allReviews.reduce((acc, r) => acc + Number(r.rating), 0) / count
-            : Number(rating);
-
-        await client
-          .from("products")
-          .update({ num_reviews: count, rating: Number(avg.toFixed(2)) })
-          .eq("id", req.params.id);
-
-        res.status(201).json({ message: "✅ Review added" });
-        return;
-      }
-      if (!isSupabaseTableMissingError(prodErr)) {
-        throw new Error(prodErr.message);
-      }
-    }
-  }
-
   const product = mockProducts.find((p) => p._id === req.params.id);
   if (product) {
     const reviewed = product.reviews.find(
@@ -616,41 +321,6 @@ export const postReview = async (req: Request, res: Response) => {
 
 export const deleteProduct = async (req: Request, res: Response) => {
   const authUser = req.body?.user;
-
-  if (hasSupabaseServiceAccess()) {
-    const client = getSupabaseClient();
-    if (client) {
-      const { data: existing, error: findErr } = await client
-        .from("products")
-        .select("id, user_id")
-        .eq("id", req.params.id)
-        .maybeSingle();
-
-      if (!findErr) {
-        if (!existing) {
-          res.status(404);
-          throw new Error("❌ Product Not found");
-        }
-        if (
-          String(existing.user_id) !== String(authUser._id) &&
-          !authUser.isAdmin
-        ) {
-          res.status(403);
-          throw new Error("Anda tidak memiliki izin menghapus produk toko lain.");
-        }
-        const { error } = await client
-          .from("products")
-          .delete()
-          .eq("id", req.params.id);
-        if (error) throw new Error(error.message);
-        res.json({ message: "🗑 Produk berhasil dihapus" });
-        return;
-      }
-      if (!isSupabaseTableMissingError(findErr)) {
-        throw new Error(findErr.message);
-      }
-    }
-  }
 
   const idx = mockProducts.findIndex((p) => p._id === req.params.id);
   if (idx === -1) {

@@ -55,6 +55,7 @@ import {
   toggleFavoriteApi,
 } from "../../services/api";
 import { getCustomError } from "../../utils/api-helper";
+import { claimFirebaseDailyCheckIn } from "../../services/firebaseService";
 
 // Custom Hooks
 import { useAuth, useOrder, useProfile } from "../../hooks";
@@ -152,6 +153,7 @@ export const Profile: FC = () => {
     try {
       const res = await claimCheckInApi();
       setWallet(res.data);
+      claimFirebaseDailyCheckIn().catch(() => undefined);
       message.success("Check-in berhasil! +25 Koin Saya ditambahkan.");
     } catch (err: any) {
       message.info(getCustomError(err).message);

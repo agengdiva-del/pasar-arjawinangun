@@ -1,13 +1,5 @@
 import { Request, Response } from "express";
 import {
-  fetchSupabaseProducts,
-  generateObjectLikeId,
-  getSupabaseClient,
-  hasSupabaseServiceAccess,
-  isSupabaseTableMissingError,
-  mapSupabaseOrder,
-} from "../config/supabase";
-import {
   mockOrders,
   mockProducts,
   mockUsers,
@@ -139,7 +131,7 @@ export const postNewOrder = async (req: Request, res: Response) => {
 
   const perShopShip =
     shopGroups.length > 0 ? Math.round(shippingPrice / shopGroups.length) : 0;
-  const orderId = hasSupabaseServiceAccess() ? generateObjectLikeId() : nextId();
+  const orderId = nextId();
   const sellerOrders: SellerSubOrder[] = shopGroups.map((g, idx) => ({
     id: `sub-${orderId.slice(-6)}-${idx + 1}`,
     shopId: g.shopId,
@@ -149,86 +141,6 @@ export const postNewOrder = async (req: Request, res: Response) => {
     shippingFee: perShopShip,
     status: "menunggu",
   }));
-
-  if (hasSupabaseServiceAccess()) {
-    const client = getSupabaseClient();
-    if (client) {
-      const { data: inserted, error } = await client
-        .from("orders")
-        .insert({
-          id: orderId,
-          user_id: req.body.user._id,
-          order_items: verifiedItems,
-          total_items: totalItems,
-          shipping_address: shippingAddress,
-          payment_method: COD_PAYMENT_METHOD,
-          items_price: itemsPrice,
-          tax_price: 0,
-          shipping_price: shippingPrice,
-          total_price: totalPrice,
-          is_paid: false,
-          is_delivered: false,
-        })
-        .select("*")
-        .single();
-
-      if (!error && inserted) {
-        for (const item of verifiedItems) {
-          const { data: prod } = await client
-            .from("products")
-            .select("id, count, sold_count, orders_count")
-            .eq("id", item.id)
-            .maybeSingle();
-          if (prod) {
-            await client
-              .from("products")
-              .update({
-                sold_count: Number(prod.sold_count || 0) + item.qty,
-                orders_count: Number(prod.orders_count || 0) + 1,
-                count: Math.max(0, Number(prod.count || 0) - item.qty),
-              })
-              .eq("id", prod.id);
-          }
-        }
-        if (pointsUsed > 0) {
-          loyalty.coins = Math.max(0, loyalty.coins - pointsUsed);
-          loyalty.transactions.unshift({
-            _id: `lt-use-${Date.now()}`,
-            label: `Tukar ${pointsUsed} Poin (Pesanan #${orderId.slice(-6)})`,
-            coinsDelta: -pointsUsed,
-            createdAt: new Date().toISOString(),
-          });
-        }
-        const netPaidProduct = Math.max(0, totalPrice - shippingPrice);
-        const earnedCoins = Math.floor(netPaidProduct / 1000);
-        if (earnedCoins > 0) {
-          loyalty.coins += earnedCoins;
-          loyalty.transactions.unshift({
-            _id: `lt-${Date.now()}`,
-            label: `Cashback Pesanan #${orderId.slice(-6)}`,
-            coinsDelta: earnedCoins,
-            createdAt: new Date().toISOString(),
-          });
-        }
-        persistEcosystemToDisk();
-
-        res.status(201).json({
-          ...mapSupabaseOrder(inserted),
-          paymentMethod: COD_PAYMENT_METHOD,
-          sellerOrders,
-          shippingMode: safeMode,
-          voucherCode: voucherRes.valid ? voucherRes.code : undefined,
-          discountAmount,
-          pointsUsed,
-          pointsDiscount,
-        });
-        return;
-      }
-      if (error && !isSupabaseTableMissingError(error)) {
-        throw new Error(error.message);
-      }
-    }
-  }
 
   const createdOrder = {
     _id: orderId,
@@ -326,23 +238,6 @@ export const postNewOrder = async (req: Request, res: Response) => {
 };
 
 export const getOrders = async (req: Request, res: Response) => {
-  if (hasSupabaseServiceAccess()) {
-    const client = getSupabaseClient();
-    if (client) {
-      const { data: rows, error } = await client
-        .from("orders")
-        .select("*")
-        .eq("user_id", req.body.user._id)
-        .order("created_at", { ascending: false });
-      if (!error && Array.isArray(rows)) {
-        res.json(rows.map((r) => mapSupabaseOrder(r)));
-        return;
-      }
-      if (error && !isSupabaseTableMissingError(error)) {
-        throw new Error(error.message);
-      }
-    }
-  }
 
   const orders = mockOrders.filter((o) => {
     const uid = typeof o.user === "string" ? o.user : o.user._id;
@@ -352,29 +247,6 @@ export const getOrders = async (req: Request, res: Response) => {
 };
 
 export const getAllOrders = async (_req: Request, res: Response) => {
-  if (hasSupabaseServiceAccess()) {
-    const client = getSupabaseClient();
-    if (client) {
-      const { data: rows, error } = await client
-        .from("orders")
-        .select("*")
-        .order("created_at", { ascending: false });
-      if (!error && Array.isArray(rows)) {
-        const { data: usersData } = await client
-          .from("users")
-          .select("id, name");
-        const userMap = new Map<string, { id: string; name: string }>();
-        if (Array.isArray(usersData)) {
-          for (const u of usersData) userMap.set(u.id, u);
-        }
-        res.json(rows.map((r) => mapSupabaseOrder(r, userMap.get(r.user_id))));
-        return;
-      }
-      if (error && !isSupabaseTableMissingError(error)) {
-        throw new Error(error.message);
-      }
-    }
-  }
 
   const orders = mockOrders.map((o) => {
     const uid = typeof o.user === "string" ? o.user : o.user._id;
@@ -394,8 +266,7 @@ export const getSellerOrders = async (req: Request, res: Response) => {
     throw new Error("Silakan masuk terlebih dahulu.");
   }
 
-  const sbProducts = await fetchSupabaseProducts();
-  const sourceProducts = sbProducts || mockProducts;
+  const sourceProducts = mockProducts;
   const sellerProductIds = new Set(
     sourceProducts
       .filter((p) => String(p.user) === sellerId)
@@ -407,39 +278,14 @@ export const getSellerOrders = async (req: Request, res: Response) => {
     return;
   }
 
-  let allOrders: any[] = [];
-  if (hasSupabaseServiceAccess()) {
-    const client = getSupabaseClient();
-    if (client) {
-      const { data: rows, error } = await client
-        .from("orders")
-        .select("*")
-        .order("created_at", { ascending: false });
-      if (!error && Array.isArray(rows)) {
-        const { data: usersData } = await client
-          .from("users")
-          .select("id, name");
-        const userMap = new Map<string, { id: string; name: string }>();
-        if (Array.isArray(usersData)) {
-          for (const u of usersData) userMap.set(u.id, u);
-        }
-        allOrders = rows.map((r) => mapSupabaseOrder(r, userMap.get(r.user_id)));
-      } else if (error && !isSupabaseTableMissingError(error)) {
-        throw new Error(error.message);
-      }
-    }
-  }
-
-  if (allOrders.length === 0) {
-    allOrders = mockOrders.map((o) => {
-      const uid = typeof o.user === "string" ? o.user : o.user._id;
-      const u = mockUsers.find((usr) => usr._id === uid);
-      return {
-        ...o,
-        user: u ? { _id: u._id, id: u._id, name: u.name } : o.user,
-      };
-    });
-  }
+  const allOrders = mockOrders.map((o) => {
+    const uid = typeof o.user === "string" ? o.user : o.user._id;
+    const u = mockUsers.find((usr) => usr._id === uid);
+    return {
+      ...o,
+      user: u ? { _id: u._id, id: u._id, name: u.name } : o.user,
+    };
+  });
 
   const sellerOrders = allOrders
     .map((order) => {
@@ -482,36 +328,6 @@ export const getSellerOrders = async (req: Request, res: Response) => {
 
 export const getOrderById = async (req: Request, res: Response) => {
   const caller = req.body?.user;
-  if (hasSupabaseServiceAccess()) {
-    const client = getSupabaseClient();
-    if (client) {
-      const { data: row, error } = await client
-        .from("orders")
-        .select("*")
-        .eq("id", req.params.id)
-        .maybeSingle();
-      if (!error) {
-        if (row) {
-          if (String(row.user_id) !== String(caller._id) && !caller.isAdmin) {
-            res.status(403);
-            throw new Error("Anda tidak memiliki izin melihat pesanan ini.");
-          }
-          const { data: userRow } = await client
-            .from("users")
-            .select("id, name, email")
-            .eq("id", row.user_id)
-            .maybeSingle();
-          res.json(mapSupabaseOrder(row, userRow || undefined));
-          return;
-        }
-        res.status(404);
-        throw new Error("❌ Order Not Found");
-      }
-      if (!isSupabaseTableMissingError(error)) {
-        throw new Error(error.message);
-      }
-    }
-  }
 
   const order = mockOrders.find((o) => o._id === req.params.id);
   if (order) {
@@ -534,33 +350,6 @@ export const getOrderById = async (req: Request, res: Response) => {
 };
 
 export const updateOrder = async (req: Request, res: Response) => {
-  if (hasSupabaseServiceAccess()) {
-    const client = getSupabaseClient();
-    if (client) {
-      const nowIso = new Date().toISOString();
-      const { data: updated, error } = await client
-        .from("orders")
-        .update({
-          is_delivered: true,
-          is_paid: true,
-          delivered_on: nowIso,
-          paid_on: nowIso,
-        })
-        .eq("id", req.params.id)
-        .select("id");
-      if (!error) {
-        if (!updated || updated.length === 0) {
-          res.status(404);
-          throw new Error("❌ Order Not Found");
-        }
-        res.json({ message: "✅ Product Delivered and Amount received" });
-        return;
-      }
-      if (!isSupabaseTableMissingError(error)) {
-        throw new Error(error.message);
-      }
-    }
-  }
 
   const order = mockOrders.find((o) => o._id === req.params.id);
   if (order) {
