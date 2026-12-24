@@ -46,33 +46,10 @@ export const loginUser: any = ({ email, password }: any) => {
   return API.post(URL, { email, password });
 };
 
-export const fetchOtpConfigApi: any = () => {
-  const URL = apiUrl("/api/users/otp/config");
-  return API.get(URL);
-};
+export const syncFirebaseUserApi: any = (idToken: string, role?: string) => {
+  const URL = `${API_ENDPOINT}/api/users/firebase-sync`;
 
-export const requestOtpApi: any = (payload: {
-  channel: string;
-  destination?: string;
-  external_id?: string;
-}) => {
-  const URL = apiUrl("/api/users/otp/request");
-  return API.post(URL, payload);
-};
-
-export const verifyOtpApi: any = (payload: {
-  otp_id: string;
-  otp?: string;
-  channel?: string;
-  destination?: string;
-}) => {
-  const URL = apiUrl("/api/users/otp/verify");
-  return API.post(URL, payload);
-};
-
-export const getOtpStatusApi: any = (otpId: string) => {
-  const URL = apiUrl(`/api/users/otp/${encodeURIComponent(otpId)}`);
-  return API.get(URL);
+  return API.post(URL, { idToken, ...(role ? { role } : {}) });
 };
 
 export const registerUser: any = ({

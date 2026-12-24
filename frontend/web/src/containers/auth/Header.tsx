@@ -285,23 +285,21 @@ export const Header: FC = () => {
                 onClick={handleGoogleLogin}
               >
                 <GoogleOutlined />
-                Masuk Google
+                Google
               </Button>
             )}
             <Link to="/login" className="desktop-only-auth">
               <Button className={firebase.configured ? "nav-btn-outline" : "nav-btn-solid"}>
                 <LoginOutlined />
-                {firebase.configured ? "Demo" : "Masuk"}
+                Masuk
               </Button>
             </Link>
-            {!firebase.configured && (
-              <Link to="/register" className="desktop-only-auth">
-                <Button className="nav-btn-outline">
-                  <UserAddOutlined />
-                  Daftar
-                </Button>
-              </Link>
-            )}
+            <Link to="/register" className="desktop-only-auth">
+              <Button className="nav-btn-outline">
+                <UserAddOutlined />
+                Daftar
+              </Button>
+            </Link>
           </>
         )}
       </div>

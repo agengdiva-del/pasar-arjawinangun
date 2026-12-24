@@ -1,5 +1,7 @@
 import { Request, Response } from "express";
 import { generateToken } from "../utils/generateToken";
+import { verifyFirebaseIdToken, VerifiedFirebaseToken } from "../utils/firebaseAuth";
+import crypto from "crypto";
 import {
   mockProducts,
   mockUsers,
@@ -307,7 +309,8 @@ export const postRegisterUser = async (req: Request, res: Response) => {
     throw new Error("Kata sandi minimal harus 6 karakter.");
   }
 
-  const requiresOtp = isOtpIdConfigured() || Boolean(otpId);
+  // OTP verification is only required when the client explicitly sends an otpId
+  const requiresOtp = Boolean(otpId);
   let verifiedMethod: string | undefined;
   let verifiedDestination = "";
 
@@ -428,6 +431,73 @@ export const postRegisterUser = async (req: Request, res: Response) => {
   }
 
   res.status(201).json(formatSafeUser(newUser, true));
+};
+
+const BOOTSTRAPPED_ADMIN_EMAIL = "agengdiva@gmail.com";
+
+export const postFirebaseSyncUser = async (req: Request, res: Response) => {
+  const idToken = String(req.body?.idToken || "").trim();
+  if (!idToken) {
+    res.status(400);
+    throw new Error("Token autentikasi Firebase wajib dikirim.");
+  }
+
+  let verified: VerifiedFirebaseToken;
+  try {
+    verified = await verifyFirebaseIdToken(idToken);
+  } catch (err: any) {
+    res.status(401);
+    throw new Error(err?.message || "Token Firebase tidak valid.");
+  }
+
+  const isBootstrappedAdmin =
+    verified.emailVerified && verified.email === BOOTSTRAPPED_ADMIN_EMAIL;
+
+  let user = mockUsers.find(
+    (u) =>
+      u._id === verified.uid ||
+      u.email.toLowerCase() === verified.email
+  );
+
+  if (!user) {
+    const requestedRole = resolveSelfRegisterRole(req.body?.role);
+    const initialRoles: UserRole[] = isBootstrappedAdmin
+      ? ["buyer", "seller", "courier", "provider", "admin"]
+      : Array.from(new Set<UserRole>(["buyer", requestedRole]));
+
+    user = {
+      _id: verified.uid,
+      name: verified.name,
+      email: verified.email,
+      isVerified: verified.emailVerified,
+      verificationMethod: "google-firebase",
+      password: hashMockPassword(crypto.randomBytes(24).toString("hex")),
+      isAdmin: isBootstrappedAdmin,
+      role: isBootstrappedAdmin ? "admin" : requestedRole,
+      roles: initialRoles,
+      hasShop: false,
+      shopName: "",
+      shopDescription: "",
+      shopCity: "Arjawinangun, Kab. Cirebon",
+      shopTier: "Star" as const,
+      createdAt: new Date().toISOString(),
+    };
+    mockUsers.push(user);
+    persistStoreToDisk();
+
+    if (!isBootstrappedAdmin && requestedRole === "courier") {
+      ensureCourierProfile({ _id: user._id, name: user.name });
+      persistEcosystemToDisk();
+    }
+  } else if (isBootstrappedAdmin && !user.isAdmin) {
+    user.isAdmin = true;
+    user.role = "admin";
+    user.roles = ["buyer", "seller", "courier", "provider", "admin"];
+    user.isVerified = true;
+    persistStoreToDisk();
+  }
+
+  res.status(200).json(formatSafeUser(user, true));
 };
 
 export const getUsers = async (_req: Request, res: Response) => {

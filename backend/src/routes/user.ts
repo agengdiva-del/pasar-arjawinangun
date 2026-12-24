@@ -15,6 +15,7 @@ import {
   postRequestOtp,
   postVerifyOtp,
   getOtpStatus,
+  postFirebaseSyncUser,
 } from "../controllers/user";
 import { protect, admin } from "../middleware/auth";
 
@@ -49,6 +50,11 @@ router.post("/login", asyncHandler(postAuthUser));
 // @route    POST /api/users
 // @access   Public
 router.post("/", asyncHandler(postRegisterUser));
+
+// @desc     Verify Firebase Google ID token and sync user with backend session
+// @route    POST /api/users/firebase-sync
+// @access   Public (verified via Google RS256 public certificate)
+router.post("/firebase-sync", asyncHandler(postFirebaseSyncUser));
 
 // @desc     Get Public Shop Storefront
 // @route    GET /api/users/shop/:id

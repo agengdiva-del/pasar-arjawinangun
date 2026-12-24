@@ -38,6 +38,7 @@ import {
   clearUserProfile,
 } from "../store/actions/actions";
 import { clearFromLocalStorage, saveToLocalStorage } from "../utils/api-helper";
+import { syncFirebaseUserApi } from "../services/api";
 
 const ADMIN_EMAIL = "agengdiva@gmail.com";
 const ALL_ROLES = ["buyer", "seller", "courier", "provider", "admin"] as const;
@@ -253,6 +254,25 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
       } catch {
         idToken = "";
       }
+
+      if (idToken) {
+        try {
+          const res: any = await syncFirebaseUserApi(idToken, profile.role);
+          const backendUser = res?.data;
+          if (backendUser && backendUser.token) {
+            const mergedPayload = {
+              ...backendUser,
+              photoURL: profile.photoURL,
+            };
+            await saveToLocalStorage("user", mergedPayload);
+            dispatch(loginAuthSuccess(mergedPayload));
+            return;
+          }
+        } catch {
+          // Graceful fallback to local Firestore profile if backend sync is momentarily offline
+        }
+      }
+
       const authPayload = {
         _id: profile.uid,
         name: profile.name,
