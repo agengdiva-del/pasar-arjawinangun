@@ -49,13 +49,17 @@ import { Loading } from "../../components/Loading";
 import { CardItem } from "../../components/CardItem";
 import { formatRupiah } from "../../utils/format";
 import {
-  claimCheckInApi,
   fetchFavorites,
-  fetchWalletLoyalty,
   toggleFavoriteApi,
 } from "../../services/api";
-import { getCustomError } from "../../utils/api-helper";
-import { claimFirebaseDailyCheckIn } from "../../services/firebaseService";
+import {
+  claimFirebaseDailyCheckIn,
+  fetchFirebaseLoyalty,
+  fetchMyFirebaseOrders,
+  getFriendlyFirestoreError,
+  isOfflineFirestoreError,
+  updateFirebaseUserProfileDoc,
+} from "../../services/firebaseService";
 
 // Custom Hooks
 import { useAuth, useOrder, useProfile } from "../../hooks";
@@ -87,6 +91,7 @@ export const Profile: FC = () => {
   const [feedback, setFeedback] = useState(false);
   const [favorites, setFavorites] = useState<Product[]>([]);
   const [wallet, setWallet] = useState<any>(null);
+  const [firestoreOrders, setFirestoreOrders] = useState<any[]>([]);
 
   const { authState } = useAuth();
   const { profileState } = useProfile();
@@ -160,19 +165,30 @@ export const Profile: FC = () => {
 
   useEffect(() => {
     if (auth) {
-      dispatch(ordersListRequest());
-      fetchFavorites()
-        .then((res: any) =>
-          setFavorites(Array.isArray(res?.data?.products) ? res.data.products : [])
-        )
-        .catch(() => {});
-      fetchWalletLoyalty()
-        .then((res: any) => setWallet(res?.data || null))
-        .catch(() => {});
+      if (!shouldSkipBackendCalls()) {
+        dispatch(ordersListRequest());
+        fetchFavorites()
+          .then((res: any) =>
+            setFavorites(Array.isArray(res?.data?.products) ? res.data.products : [])
+          )
+          .catch(() => {});
+      }
+      if (firebase.firebaseUser) {
+        fetchMyFirebaseOrders()
+          .then((list) => setFirestoreOrders(list))
+          .catch(() => setFirestoreOrders([]));
+        fetchFirebaseLoyalty()
+          .then((res) => setWallet(res))
+          .catch(() => setWallet({ coins: 0, lastCheckInDate: null, transactions: [] }));
+      }
     }
-  }, [auth, dispatch]);
+  }, [auth, dispatch, firebase.firebaseUser]);
 
   const handleToggleFavorite = async (productId: string) => {
+    if (shouldSkipBackendCalls()) {
+      message.info("Fitur wishlist sinkron server tidak aktif pada mode APK standalone.");
+      return;
+    }
     try {
       await toggleFavoriteApi(productId);
       setFavorites((prev) => prev.filter((p) => p._id !== productId));
@@ -183,24 +199,76 @@ export const Profile: FC = () => {
   };
 
   const handleCheckIn = async () => {
+    if (!firebase.firebaseUser) {
+      message.info("Silakan masuk dengan akun Firebase terlebih dahulu.");
+      return;
+    }
     try {
-      const res = await claimCheckInApi();
-      setWallet(res.data);
-      claimFirebaseDailyCheckIn().catch(() => undefined);
-      message.success("Check-in berhasil! +25 Koin Saya ditambahkan.");
+      const res = await claimFirebaseDailyCheckIn();
+      const today = new Date().toISOString().slice(0, 10);
+      setWallet({
+        coins: res.coins,
+        lastCheckInDate: today,
+        transactions: [
+          { label: `Check-in Harian (${today})`, coinsDelta: 10 },
+        ],
+      });
+      if (res.alreadyClaimed) {
+        message.info("Anda sudah melakukan check-in hari ini.");
+      } else {
+        message.success("Check-in berhasil! +10 Poin Saya ditambahkan.");
+      }
     } catch (err: any) {
-      message.info(getCustomError(err).message);
+      const msg = getFriendlyFirestoreError(
+        err,
+        err?.message || "Gagal melakukan check-in harian."
+      );
+      if (isOfflineFirestoreError(err)) {
+        message.info(msg);
+      } else {
+        message.error(msg);
+      }
     }
   };
 
-  const onFinish = ({ name, email, password, password2 }: submitProps) => {
+  const onFinish = async ({ name, email, password, password2 }: submitProps) => {
     if (password !== password2) {
       message.error("Kata sandi tidak cocok!");
-    } else {
-      dispatch(updateUserProfileRequest({ name, email, password }));
-      message.success("Profil diperbarui");
+      return;
     }
+    if (shouldSkipBackendCalls() || isFirebaseSession) {
+      try {
+        await updateFirebaseUserProfileDoc({ name });
+        if (password) {
+          message.info(
+            "Nama profil diperbarui di Firestore. Untuk ubah kata sandi Firebase, gunakan fitur Lupa Kata Sandi email."
+          );
+        } else {
+          message.success("Profil berhasil diperbarui di Firestore!");
+        }
+      } catch (err: any) {
+        const msg = getFriendlyFirestoreError(
+          err,
+          err?.message || "Gagal memperbarui profil."
+        );
+        if (isOfflineFirestoreError(err)) {
+          message.info(msg);
+        } else {
+          message.error(msg);
+        }
+      }
+      return;
+    }
+    dispatch(updateUserProfileRequest({ name, email, password }));
+    message.success("Profil diperbarui");
   };
+
+  const displayOrders =
+    firestoreOrders.length > 0 || shouldSkipBackendCalls()
+      ? firestoreOrders
+      : Array.isArray(orders)
+      ? orders
+      : [];
 
   const columns = [
     {
@@ -415,10 +483,10 @@ export const Profile: FC = () => {
                 </Form>
 
                 <Card title="Riwayat Pesanan Saya" bordered style={{ marginTop: 18 }}>
-                  {Array.isArray(orders) && orders.length > 0 ? (
+                  {Array.isArray(displayOrders) && displayOrders.length > 0 ? (
                     <Table
                       columns={columns}
-                      dataSource={orders}
+                      dataSource={displayOrders}
                       rowKey={(order) => order._id}
                       scroll={{ x: true }}
                     />
@@ -483,7 +551,7 @@ export const Profile: FC = () => {
                       className="btn-shopee-solid"
                       onClick={handleCheckIn}
                     >
-                      Check-in Harian (+25 Poin)
+                      Check-in Harian (+10 Poin)
                     </Button>
                   </div>
                 </div>

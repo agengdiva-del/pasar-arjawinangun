@@ -8,14 +8,15 @@ import {
   ShopOutlined,
   StarFilled,
 } from "@ant-design/icons";
-import * as API from "../../services/api";
 import { Product } from "../../store/@types";
 import { useAuth } from "../../hooks";
 import { Loading } from "../../components/Loading";
 import { CardItem } from "../../components/CardItem";
+import { fetchFirebaseShopWithProducts } from "../../services/firebaseService";
 
 interface ShopInfo {
   _id: string;
+  ownerId?: string;
   ownerName: string;
   shopName: string;
   shopDescription: string;
@@ -39,11 +40,11 @@ export const ShopPage: FC = () => {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    API.fetchPublicShop(id)
-      .then((res: any) => {
+    fetchFirebaseShopWithProducts(id)
+      .then((res) => {
         if (!active) return;
-        setShop(res?.data?.shop || null);
-        setProducts(Array.isArray(res?.data?.products) ? res.data.products : []);
+        setShop(res.shop || null);
+        setProducts(Array.isArray(res.products) ? res.products : []);
       })
       .catch(() => {
         if (!active) return;
@@ -80,7 +81,12 @@ export const ShopPage: FC = () => {
     );
   }
 
-  const isOwner = authState.auth?._id === shop._id;
+  const isOwner = Boolean(
+    authState.auth?._id &&
+      (authState.auth._id === shop.ownerId ||
+        authState.auth._id === shop._id ||
+        authState.auth.shopId === shop._id)
+  );
 
   return (
     <div className="page-shell">

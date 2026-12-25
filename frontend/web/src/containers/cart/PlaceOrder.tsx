@@ -38,10 +38,17 @@ import { OrderItem } from "../../components/OrderItem";
 
 // Custom Hooks
 import { useCart, useOrder } from "../../hooks";
-import { applyVoucherApi, fetchWalletLoyalty } from "../../services/api";
+import { useFirebase } from "../../components/FirebaseProvider";
+import { shouldSkipBackendCalls } from "../../config/app";
+import { applyVoucherApi } from "../../services/api";
 import { formatRupiah } from "../../utils/format";
 import { getCustomError } from "../../utils/api-helper";
-import { createFirebaseCodOrder } from "../../services/firebaseService";
+import {
+  createFirebaseCodOrder,
+  fetchFirebaseLoyalty,
+  getFriendlyFirestoreError,
+  isOfflineFirestoreError,
+} from "../../services/firebaseService";
 
 const COD_PAYMENT_METHOD = "COD (Bayar di Tempat)";
 const POINT_VALUE_IDR = 100;
@@ -68,6 +75,7 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
 
   const { orderState } = useOrder();
   const { success, errors, orders } = orderState;
+  const firebase = useFirebase();
 
   const [shippingMode, setShippingMode] = useState("scheduled");
   const [availablePoints, setAvailablePoints] = useState<number>(0);
@@ -77,16 +85,17 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
     discount: number;
   } | null>(null);
   const [applyingVoucher, setApplyingVoucher] = useState(false);
+  const [placingDirect, setPlacingDirect] = useState(false);
   const [idempotencyKey] = useState(
     () => `ord-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   );
 
   useEffect(() => {
     let active = true;
-    fetchWalletLoyalty()
-      .then((res: any) => {
+    fetchFirebaseLoyalty()
+      .then((res) => {
         if (!active) return;
-        setAvailablePoints(Math.max(0, Math.floor(Number(res?.data?.coins || 0))));
+        setAvailablePoints(Math.max(0, Math.floor(Number(res?.coins || 0))));
       })
       .catch(() => {
         if (active) setAvailablePoints(0);
@@ -125,6 +134,25 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
       setAppliedVoucher(null);
       return;
     }
+    if (shouldSkipBackendCalls()) {
+      if (code === "PASAR10") {
+        const disc = Math.min(20000, Math.round(itemsPrice * 0.1));
+        setAppliedVoucher({ code, discount: disc });
+        message.success(`Voucher ${code} aktif! Hemat ${formatRupiah(disc)}.`);
+      } else if (code === "ONGKIRGRATIS") {
+        setAppliedVoucher({ code, discount: computedShipping });
+        message.success(`Voucher ${code} aktif! Gratis ongkir kurir.`);
+      } else if (code === "HEMAT15K" && itemsPrice >= 50000) {
+        setAppliedVoucher({ code, discount: 15000 });
+        message.success(`Voucher ${code} aktif! Hemat Rp 15.000.`);
+      } else {
+        setAppliedVoucher(null);
+        message.info(
+          "Kode voucher tidak berlaku. Coba PASAR10, ONGKIRGRATIS, atau HEMAT15K (min. belanja Rp 50.000)."
+        );
+      }
+      return;
+    }
     setApplyingVoucher(true);
     try {
       const res = await applyVoucherApi({
@@ -145,7 +173,55 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
     }
   };
 
-  const placeOrder = () => {
+  const placeOrder = async () => {
+    if (shouldSkipBackendCalls()) {
+      if (!firebase.firebaseUser) {
+        message.info(
+          "Silakan masuk dengan akun Google atau Email terlebih dahulu untuk membuat pesanan COD."
+        );
+        history.push("/login");
+        return;
+      }
+      setPlacingDirect(true);
+      try {
+        const created = await createFirebaseCodOrder({
+          id: idempotencyKey,
+          itemsPrice,
+          shippingPrice: computedShipping,
+          discountAmount: discount,
+          pointsUsed: effectivePointsUsed,
+          pointsDiscount,
+          totalPrice: finalTotal,
+          totalItems,
+          shippingCity: shippingAddress?.city || "Arjawinangun",
+          shippingAddressText: [
+            shippingAddress?.address,
+            shippingAddress?.city,
+            shippingAddress?.state,
+            shippingAddress?.pincode,
+          ]
+            .filter(Boolean)
+            .join(", "),
+        });
+        dispatch(emptyCart());
+        message.success("Pesanan COD berhasil dibuat dan tersimpan di Firestore!");
+        history.push(`/orders/${created._id}`);
+      } catch (err: any) {
+        const msg = getFriendlyFirestoreError(
+          err,
+          err?.message || "Gagal membuat pesanan COD."
+        );
+        if (isOfflineFirestoreError(err)) {
+          message.info(msg);
+        } else {
+          message.error(msg);
+        }
+      } finally {
+        setPlacingDirect(false);
+      }
+      return;
+    }
+
     let searchKeyword = "";
     try {
       searchKeyword = sessionStorage.getItem("lastSearchKeyword") || "";
@@ -225,7 +301,7 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
           <Button key="2" onClick={prev}>
             <ArrowLeftOutlined /> Kembali
           </Button>,
-          <Button key="1" type="primary" onClick={placeOrder}>
+          <Button key="1" type="primary" loading={placingDirect} onClick={placeOrder}>
             Buat Pesanan <CheckCircleOutlined />
           </Button>,
         ]}

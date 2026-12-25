@@ -17,12 +17,15 @@ import {
   PlusOutlined,
   SaveOutlined,
 } from "@ant-design/icons";
-import * as API from "../../services/api";
 import { Product } from "../../store/@types";
-import { getCustomError } from "../../utils/api-helper";
 import { getFallbackImage } from "../../utils/format";
 import { useAuth } from "../../hooks";
-import { saveFirebaseProduct } from "../../services/firebaseService";
+import { useFirebase } from "../../components/FirebaseProvider";
+import {
+  getFriendlyFirestoreError,
+  isOfflineFirestoreError,
+  saveFirebaseProduct,
+} from "../../services/firebaseService";
 
 const CATEGORY_OPTIONS = [
   "Sayur & Bumbu",
@@ -119,6 +122,7 @@ export const SellerProductModal: FC<Props> = ({
   editingProduct,
 }) => {
   const { authState } = useAuth();
+  const firebase = useFirebase();
   const auth = authState.auth;
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);
@@ -191,42 +195,28 @@ export const SellerProductModal: FC<Props> = ({
   };
 
   const handleFinish = async (values: any) => {
+    if (!firebase.firebaseUser) {
+      message.info(
+        "Silakan masuk dengan akun Google atau Email terlebih dahulu untuk menyimpan produk."
+      );
+      return;
+    }
     setSubmitting(true);
     try {
-      const specs: Record<string, string> = {};
-      if (values.specKey1 && values.specVal1) {
-        specs[String(values.specKey1).trim()] = String(values.specVal1).trim();
-      }
-      if (values.specKey2 && values.specVal2) {
-        specs[String(values.specKey2).trim()] = String(values.specVal2).trim();
-      }
-
       const payload = {
         name: String(values.name || "").trim(),
         brand: String(values.brand || "").trim(),
         category: String(values.category || "Lainnya").trim(),
-        type: String(values.type || values.category || "Umum").trim(),
         description: String(values.description || "").trim(),
         price: Number(values.price || 0),
         count: Number(values.count || 0),
         image: String(values.image || previewImage || "").trim(),
-        specs,
-        isPromoted: Boolean(values.isPromoted),
       };
 
-      let savedId = editingProduct?._id;
-      if (editingProduct?._id) {
-        await API.updateProduct({ id: editingProduct._id, ...payload });
-        message.success("Produk berhasil diperbarui!");
-      } else {
-        const res: any = await API.createProduct(payload);
-        savedId = res?.data?._id || res?.data?.product?._id;
-        message.success("Produk baru berhasil dipajang di toko Anda!");
-      }
-
-      saveFirebaseProduct({
-        id: savedId,
-        shopId: auth?.shopId || (auth?._id ? `shop-${auth._id}` : "shop-umkm-arj"),
+      const usedLocalDataUrl = payload.image.startsWith("data:") || payload.image.length > 500;
+      await saveFirebaseProduct({
+        id: editingProduct?._id,
+        shopId: auth?.shopId,
         shopName: auth?.shopName || "Toko Pasar Arjawinangun",
         shopType: auth?.shopType || "UMKM Lokal",
         name: payload.name,
@@ -236,12 +226,32 @@ export const SellerProductModal: FC<Props> = ({
         image: payload.image,
         price: payload.price,
         count: payload.count,
-      }).catch(() => undefined);
+      });
+
+      if (usedLocalDataUrl) {
+        message.info(
+          "Produk tersimpan di Firestore menggunakan gambar kategori karena unggahan foto lokal memerlukan penyimpanan URL."
+        );
+      } else {
+        message.success(
+          editingProduct?._id
+            ? "Produk berhasil diperbarui!"
+            : "Produk baru berhasil dipajang di toko Anda!"
+        );
+      }
 
       onSaved();
       onClose();
     } catch (err: any) {
-      message.error(getCustomError(err).message);
+      const msg = getFriendlyFirestoreError(
+        err,
+        err?.message || "Gagal menyimpan produk ke Firestore."
+      );
+      if (isOfflineFirestoreError(err)) {
+        message.info(msg);
+      } else {
+        message.error(msg);
+      }
     } finally {
       setSubmitting(false);
     }

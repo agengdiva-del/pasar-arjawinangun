@@ -101,9 +101,11 @@ service cloud.firestore {
 
     function isValidShop(data) {
       return data.keys().hasAll(['id', 'ownerId', 'name', 'city', 'shopType', 'tier', 'isOpen', 'isVerified', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'ownerId', 'name', 'description', 'city', 'blockLocation', 'shopType', 'tier', 'isOpen', 'isVerified', 'rating', 'totalSold', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'ownerUid', 'userId', 'name', 'description', 'city', 'blockLocation', 'shopType', 'tier', 'isOpen', 'isVerified', 'rating', 'totalSold', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidId(data.ownerId) &&
+        (!('ownerUid' in data) || data.ownerUid == data.ownerId) &&
+        (!('userId' in data) || data.userId == data.ownerId) &&
         data.name is string && data.name.size() >= 3 && data.name.size() <= 60 &&
         isValidOptionalString(data, 'description', 500) &&
         data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
@@ -273,7 +275,7 @@ service cloud.firestore {
       allow get: if isValidId(shopId);
       allow list: if true;
       allow create: if isValidId(shopId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isValidShop(incoming()) &&
         incoming().id == shopId &&
         incoming().ownerId == request.auth.uid &&
@@ -281,10 +283,9 @@ service cloud.firestore {
         incoming().isVerified == false &&
         (!('totalSold' in incoming()) || incoming().totalSold == 0) &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+        incoming().updatedAt == request.time;
       allow update: if isValidId(shopId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isValidShop(incoming()) &&
         incoming().id == existing().id &&
         incoming().ownerId == existing().ownerId &&
@@ -293,17 +294,17 @@ service cloud.firestore {
           isAdmin() ||
           (
             isOwner(existing().ownerId) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'city', 'blockLocation', 'shopType', 'isOpen', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'city', 'blockLocation', 'shopType', 'isOpen', 'ownerUid', 'userId', 'updatedAt'])
           )
         );
-      allow delete: if isValidId(shopId) && isVerifiedUser() && (isOwner(existing().ownerId) || isAdmin());
+      allow delete: if isValidId(shopId) && isSignedIn() && (isOwner(existing().ownerId) || isAdmin());
     }
 
     match /products/{productId} {
       allow get: if isValidId(productId);
       allow list: if true;
       allow create: if isValidId(productId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isValidProduct(incoming()) &&
         incoming().id == productId &&
         incoming().ownerId == request.auth.uid &&
@@ -313,7 +314,7 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/shops/$(incoming().shopId)) &&
         get(/databases/$(database)/documents/shops/$(incoming().shopId)).data.ownerId == request.auth.uid;
       allow update: if isValidId(productId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isValidProduct(incoming()) &&
         incoming().id == existing().id &&
         incoming().ownerId == existing().ownerId &&
@@ -326,21 +327,21 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['name', 'brand', 'category', 'description', 'image', 'price', 'originalPrice', 'count', 'flashSaleActive', 'shopName', 'shopType', 'updatedAt'])
           )
         );
-      allow delete: if isValidId(productId) && isVerifiedUser() && (isOwner(existing().ownerId) || isAdmin());
+      allow delete: if isValidId(productId) && isSignedIn() && (isOwner(existing().ownerId) || isAdmin());
     }
 
     match /services/{serviceId} {
       allow get: if isValidId(serviceId);
       allow list: if true;
       allow create: if isValidId(serviceId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isValidService(incoming()) &&
         incoming().id == serviceId &&
         incoming().providerId == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isValidId(serviceId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isValidService(incoming()) &&
         incoming().id == existing().id &&
         incoming().providerId == existing().providerId &&
@@ -352,14 +353,14 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['providerName', 'skillCategory', 'title', 'description', 'phone', 'basePrice', 'unitLabel', 'city', 'updatedAt'])
           )
         );
-      allow delete: if isValidId(serviceId) && isVerifiedUser() && (isOwner(existing().providerId) || isAdmin());
+      allow delete: if isValidId(serviceId) && isSignedIn() && (isOwner(existing().providerId) || isAdmin());
     }
 
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && isSignedIn() && (isOwner(existing().buyerId) || isAdmin());
       allow list: if isSignedIn() && (resource.data.buyerId == request.auth.uid || isAdmin());
       allow create: if isValidId(orderId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isValidOrder(incoming()) &&
         incoming().id == orderId &&
         incoming().buyerId == request.auth.uid &&
@@ -369,7 +370,7 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isValidId(orderId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isValidOrder(incoming()) &&
         incoming().id == existing().id &&
         incoming().buyerId == existing().buyerId &&
@@ -431,7 +432,7 @@ service cloud.firestore {
       allow get: if isValidId(feedbackId) && isSignedIn() && (isOwner(existing().userId) || isAdmin());
       allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
       allow create: if isValidId(feedbackId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isValidFeedback(incoming()) &&
         incoming().id == feedbackId &&
         incoming().userId == request.auth.uid &&
@@ -455,14 +456,14 @@ service cloud.firestore {
       allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
       allow create: if isValidId(userId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isOwner(userId) &&
         isValidLoyalty(incoming()) &&
         incoming().userId == userId &&
         incoming().coins <= 25 &&
         incoming().updatedAt == request.time;
       allow update: if isValidId(userId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isValidLoyalty(incoming()) &&
         incoming().userId == existing().userId &&
         incoming().updatedAt == request.time && (
@@ -482,7 +483,7 @@ service cloud.firestore {
             )
           )
         );
-      allow delete: if isValidId(userId) && isVerifiedUser() && (isOwner(userId) || isAdmin());
+      allow delete: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
     }
   }
 }

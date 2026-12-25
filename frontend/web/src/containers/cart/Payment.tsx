@@ -16,7 +16,7 @@ import { savePaymentMethod } from "../../store/actions/actions";
 
 // Custom Hooks & Services
 import { useCart } from "../../hooks";
-import { fetchWalletLoyalty } from "../../services/api";
+import { fetchFirebaseLoyalty } from "../../services/firebaseService";
 import { formatRupiah } from "../../utils/format";
 
 const POINT_VALUE_IDR = 100;
@@ -51,10 +51,10 @@ export const Payment: FC<Props> = ({
   useEffect(() => {
     let active = true;
     setLoadingPoints(true);
-    fetchWalletLoyalty()
-      .then((res: any) => {
+    fetchFirebaseLoyalty()
+      .then((res) => {
         if (!active) return;
-        const coins = Math.max(0, Math.floor(Number(res?.data?.coins || 0)));
+        const coins = Math.max(0, Math.floor(Number(res?.coins || 0)));
         setAvailablePoints(coins);
         if (pointsToUse > coins) {
           setPointsToUse(Math.min(coins, maxByOrder));

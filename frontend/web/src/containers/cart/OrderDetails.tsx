@@ -40,6 +40,7 @@ import { Loading } from "../../components/Loading";
 
 // Custom Hooks
 import { useAuth, useAdmin, useOrder } from "../../hooks";
+import { shouldSkipBackendCalls } from "../../config/app";
 import { createDisputeApi } from "../../services/api";
 import { formatRupiah } from "../../utils/format";
 import { getCustomError } from "../../utils/api-helper";
@@ -81,7 +82,9 @@ export const OrderDetails: FC = () => {
 
   useEffect(() => {
     if (errors.results) {
-      message.error(errors.results.message);
+      if (!(errors.results as any)?.isBackendUnavailable) {
+        message.error(errors.results.message);
+      }
       dispatch(clearOrdersError());
     }
   }, [dispatch, errors.results]);
@@ -96,6 +99,14 @@ export const OrderDetails: FC = () => {
   const submitDispute = async () => {
     if (disputeReason.trim().length < 8) {
       message.warning("Jelaskan keluhan minimal 8 karakter.");
+      return;
+    }
+    if (shouldSkipBackendCalls()) {
+      setDisputeOpen(false);
+      message.info(
+        "Pada mode APK standalone, laporkan kendala pesanan melalui menu Kotak Saran."
+      );
+      history.push("/kotak-saran");
       return;
     }
     setSubmittingDispute(true);

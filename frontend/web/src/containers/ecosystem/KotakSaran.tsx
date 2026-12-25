@@ -21,38 +21,24 @@ import {
   ShareAltOutlined,
   SafetyCertificateOutlined,
 } from "@ant-design/icons";
-import * as API from "../../services/api";
-import { submitFirebaseFeedback } from "../../services/firebaseService";
+import {
+  VALID_FEEDBACK_CATEGORIES,
+  getFriendlyFirestoreError,
+  isOfflineFirestoreError,
+  submitFirebaseFeedback,
+} from "../../services/firebaseService";
 import { useAuth } from "../../hooks";
-import { getCustomError } from "../../utils/api-helper";
+import { useFirebase } from "../../components/FirebaseProvider";
 import { shareAppToFriends } from "../../utils/share";
-
-const FALLBACK_CATEGORIES = [
-  "Fitur Aplikasi",
-  "Katalog & Produk",
-  "Layanan Jasa",
-  "Kurir & Pengantaran",
-  "Keluhan & Laporan",
-  "Lainnya",
-];
 
 export const KotakSaran: FC = () => {
   const history = useHistory();
   const { authState } = useAuth();
+  const firebase = useFirebase();
   const [form] = Form.useForm();
-  const [categories, setCategories] = useState<string[]>(FALLBACK_CATEGORIES);
+  const categories = VALID_FEEDBACK_CATEGORIES;
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-
-  useEffect(() => {
-    API.fetchFeedbackMetaApi()
-      .then((res: any) => {
-        if (Array.isArray(res?.data?.categories) && res.data.categories.length > 0) {
-          setCategories(res.data.categories);
-        }
-      })
-      .catch(() => {});
-  }, []);
 
   useEffect(() => {
     if (authState.auth) {
@@ -64,29 +50,34 @@ export const KotakSaran: FC = () => {
   }, [authState.auth, form]);
 
   const handleSubmit = async (vals: any) => {
+    if (!firebase.firebaseUser) {
+      message.info(
+        "Silakan masuk dengan akun Google atau Email terlebih dahulu untuk mengirim saran."
+      );
+      history.push("/login");
+      return;
+    }
     setSubmitting(true);
     try {
-      const res = await API.createFeedbackApi({
-        senderName: vals.senderName,
-        senderContact: vals.senderContact,
-        category: vals.category,
-        message: vals.message,
-        rating: vals.rating,
-      });
-      submitFirebaseFeedback({
-        id: res?.data?.feedback?._id,
+      await submitFirebaseFeedback({
         senderName: vals.senderName || authState.auth?.name || "Warga Pasar",
         category: vals.category || "Saran Fitur",
         message: vals.message,
         rating: vals.rating,
-      }).catch(() => undefined);
-      message.success(
-        res?.data?.message || "Terima kasih! Saran Anda telah terkirim."
-      );
+      });
+      message.success("Terima kasih! Saran Anda telah tersimpan di Firestore.");
       setSubmitted(true);
       form.resetFields(["message", "rating"]);
     } catch (err: any) {
-      message.error(getCustomError(err).message);
+      const msg = getFriendlyFirestoreError(
+        err,
+        err?.message || "Gagal mengirim saran. Silakan coba lagi."
+      );
+      if (isOfflineFirestoreError(err)) {
+        message.info(msg);
+      } else {
+        message.error(msg);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -146,7 +137,7 @@ export const KotakSaran: FC = () => {
                   form={form}
                   layout="vertical"
                   onFinish={handleSubmit}
-                  initialValues={{ category: "Fitur Aplikasi", rating: 5 }}
+                  initialValues={{ category: "Saran Fitur", rating: 5 }}
                 >
                   <Row gutter={12}>
                     <Col xs={24} sm={12}>

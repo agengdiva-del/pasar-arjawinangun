@@ -31,6 +31,13 @@ import {
 } from "@ant-design/icons";
 import * as API from "../../services/api";
 import { useAuth } from "../../hooks";
+import { shouldSkipBackendCalls } from "../../config/app";
+import {
+  DEFAULT_MARKETPLACE_CATEGORIES,
+  DEFAULT_SERVICE_SKILLS,
+  fetchFirebaseServices,
+  fetchFirebaseShops,
+} from "../../services/firebaseService";
 import { formatRupiah } from "../../utils/format";
 import { getCustomError } from "../../utils/api-helper";
 import { getShopTypeColor, SHOP_TYPES } from "../../utils/roles";
@@ -38,6 +45,12 @@ import { buildSafeWhatsAppUrl } from "../../utils/share";
 import { JastipIcon } from "../../components/JastipIcon";
 
 const { TabPane } = Tabs;
+
+const INITIAL_CATEGORIES = DEFAULT_MARKETPLACE_CATEGORIES.map((c) => ({
+  ...c,
+  productCount: 0,
+  shopCount: 0,
+}));
 
 function getSafeSocialUrl(raw?: string): string | null {
   if (!raw) return null;
@@ -95,7 +108,7 @@ export const EcosystemHub: FC = () => {
     authState.auth?.isAdmin || (authState.auth?.roles || []).includes("courier")
   );
 
-  const [categories, setCategories] = useState<any[]>([]);
+  const [categories] = useState<any[]>(INITIAL_CATEGORIES);
   const [shops, setShops] = useState<any[]>([]);
   const [services, setServices] = useState<any[]>([]);
   const [vouchers, setVouchers] = useState<any[]>([]);
@@ -106,7 +119,7 @@ export const EcosystemHub: FC = () => {
   const [shopType, setShopType] = useState("");
   const [jastipShops, setJastipShops] = useState<any[]>([]);
   const [serviceSkillFilter, setServiceSkillFilter] = useState("");
-  const [serviceSkills, setServiceSkills] = useState<string[]>([]);
+  const [serviceSkills] = useState<string[]>(DEFAULT_SERVICE_SKILLS);
 
   const [bookingService, setBookingService] = useState<any>(null);
   const [bookingForm] = Form.useForm();
@@ -116,25 +129,39 @@ export const EcosystemHub: FC = () => {
   const [submitting, setSubmitting] = useState(false);
 
   const loadJastip = useCallback(() => {
-    if (!authState.auth) {
+    if (!authState.auth || shouldSkipBackendCalls()) {
       setJastipList([]);
       return;
     }
     API.fetchJastipApi()
       .then((r: any) => setJastipList(Array.isArray(r?.data) ? r.data : []))
-      .catch(() => {});
+      .catch(() => setJastipList([]));
   }, [authState.auth]);
 
   const loadAll = useCallback(() => {
-    API.fetchCategories().then((r: any) => setCategories(r?.data || [])).catch(() => {});
-    API.fetchShops(shopQuery, shopCat, shopType).then((r: any) => setShops(r?.data || [])).catch(() => {});
-    API.fetchShops("", "", "Jastip").then((r: any) => setJastipShops(Array.isArray(r?.data) ? r.data : [])).catch(() => {});
-    API.fetchServices().then((r: any) => setServices(r?.data || [])).catch(() => {});
-    API.fetchServiceSkillsApi().then((r: any) => setServiceSkills(Array.isArray(r?.data) ? r.data : [])).catch(() => {});
-    API.fetchVouchers().then((r: any) => setVouchers(r?.data || [])).catch(() => {});
-    API.fetchFeed().then((r: any) => setFeed(r?.data || [])).catch(() => {});
+    fetchFirebaseShops(50, { q: shopQuery, shopType })
+      .then((list) => setShops(list))
+      .catch(() => setShops([]));
+    fetchFirebaseShops(50, { shopType: "Jastip" })
+      .then((list) => setJastipShops(list))
+      .catch(() => setJastipShops([]));
+    fetchFirebaseServices(50)
+      .then((list) => setServices(list))
+      .catch(() => setServices([]));
+
+    if (!shouldSkipBackendCalls()) {
+      API.fetchVouchers()
+        .then((r: any) => setVouchers(Array.isArray(r?.data) ? r.data : []))
+        .catch(() => setVouchers([]));
+      API.fetchFeed()
+        .then((r: any) => setFeed(Array.isArray(r?.data) ? r.data : []))
+        .catch(() => setFeed([]));
+    } else {
+      setVouchers([]);
+      setFeed([]);
+    }
     loadJastip();
-  }, [loadJastip, shopCat, shopQuery, shopType]);
+  }, [loadJastip, shopQuery, shopType]);
 
   useEffect(() => {
     loadAll();
@@ -146,15 +173,22 @@ export const EcosystemHub: FC = () => {
   }, [loadJastip]);
 
   useEffect(() => {
-    API.fetchShops(shopQuery, shopCat, shopType)
-      .then((r: any) => setShops(Array.isArray(r?.data) ? r.data : []))
-      .catch(() => {});
-  }, [shopQuery, shopCat, shopType]);
+    fetchFirebaseShops(50, { q: shopQuery, shopType })
+      .then((list) => setShops(list))
+      .catch(() => setShops([]));
+  }, [shopQuery, shopType]);
 
   const handleBookService = async (vals: any) => {
     if (!authState.auth) {
       message.warning("Silakan masuk terlebih dahulu untuk memesan jasa.");
       history.push("/login");
+      return;
+    }
+    if (shouldSkipBackendCalls()) {
+      message.info(
+        "Pada mode standalone APK, silakan hubungi penyedia jasa langsung melalui tombol WhatsApp atau Chat."
+      );
+      setBookingService(null);
       return;
     }
     setSubmitting(true);
@@ -181,6 +215,12 @@ export const EcosystemHub: FC = () => {
       history.push("/login");
       return;
     }
+    if (shouldSkipBackendCalls()) {
+      message.info(
+        "Pengiriman permintaan Jastip otomatis memerlukan koneksi server API. Silakan hubungi mitra Jastip langsung."
+      );
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await API.createJastipApi({
@@ -200,6 +240,10 @@ export const EcosystemHub: FC = () => {
   };
 
   const handleUpdateJastip = async (id: string, status: string) => {
+    if (shouldSkipBackendCalls()) {
+      message.info("Pembaruan status Jastip memerlukan koneksi server API.");
+      return;
+    }
     try {
       const res = await API.updateJastipStatusApi(id, status);
       setJastipList((prev) => prev.map((j) => (j._id === id ? res.data : j)));
@@ -213,6 +257,13 @@ export const EcosystemHub: FC = () => {
     if (!authState.auth) {
       message.warning("Silakan masuk untuk berbagi di Komunitas UMKM.");
       history.push("/login");
+      return;
+    }
+    if (shouldSkipBackendCalls()) {
+      message.info(
+        "Publikasi feed komunitas & siaran live memerlukan koneksi server API."
+      );
+      setPostOpen(false);
       return;
     }
     setSubmitting(true);

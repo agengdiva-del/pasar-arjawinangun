@@ -40,11 +40,23 @@ import {
 } from "../../store/actions/actions";
 import { Product } from "../../store/@types";
 import { Loading } from "../../components/Loading";
+import { useFirebase } from "../../components/FirebaseProvider";
 import { SellerProductModal } from "./SellerProductModal";
+import { shouldSkipBackendCalls } from "../../config/app";
 import { getCustomError } from "../../utils/api-helper";
 import { formatRupiah, getFallbackImage } from "../../utils/format";
 import { SHOP_TYPES, ShopType } from "../../utils/roles";
-import { saveFirebaseShop } from "../../services/firebaseService";
+import {
+  SavedShopResult,
+  deleteFirebaseProduct,
+  fetchMyFirebaseProducts,
+  fetchMyFirebaseShop,
+  getFriendlyFirestoreError,
+  isOfflineFirestoreError,
+  saveFirebaseShop,
+  toggleFirebaseFlashSale,
+  toggleFirebaseShopOpen,
+} from "../../services/firebaseService";
 
 const ShopTypePicker: FC<{
   value?: string;
@@ -87,6 +99,7 @@ export const SellerCenter: FC = () => {
   const history = useHistory();
   const { authState } = useAuth();
   const { profileState } = useProfile();
+  const firebase = useFirebase();
 
   const auth = authState.auth;
   const profile = profileState.profile;
@@ -95,6 +108,7 @@ export const SellerCenter: FC = () => {
   const [editShopForm] = Form.useForm();
   const [openingShop, setOpeningShop] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
+  const [myShop, setMyShop] = useState<SavedShopResult | null>(null);
   const [myProducts, setMyProducts] = useState<Product[]>([]);
   const [stats, setStats] = useState({
     totalProducts: 0,
@@ -110,104 +124,228 @@ export const SellerCenter: FC = () => {
   const [flashPrice, setFlashPrice] = useState<number>(0);
   const [savingFlash, setSavingFlash] = useState(false);
   const [requestingMall, setRequestingMall] = useState(false);
+  const [togglingOpen, setTogglingOpen] = useState(false);
 
-  const hasShop = Boolean(profile?.hasShop ?? auth?.hasShop);
-  const shopName = profile?.shopName || auth?.shopName || "";
+  const hasShop = Boolean(
+    myShop?.id ||
+      firebase.userProfile?.hasShop ||
+      profile?.hasShop ||
+      auth?.hasShop
+  );
+  const shopName =
+    myShop?.name ||
+    firebase.userProfile?.shopName ||
+    profile?.shopName ||
+    auth?.shopName ||
+    "";
   const shopDescription =
-    profile?.shopDescription || auth?.shopDescription || "";
+    myShop?.description ||
+    firebase.userProfile?.shopDescription ||
+    profile?.shopDescription ||
+    auth?.shopDescription ||
+    "";
   const shopCity =
-    profile?.shopCity || auth?.shopCity || "Arjawinangun, Kab. Cirebon";
-  const shopTier = profile?.shopTier || auth?.shopTier || "Star";
-  const shopType = (profile?.shopType || auth?.shopType || "UMKM Lokal") as ShopType;
+    myShop?.city ||
+    firebase.userProfile?.shopCity ||
+    profile?.shopCity ||
+    auth?.shopCity ||
+    "Arjawinangun, Kab. Cirebon";
+  const shopTier = myShop?.tier || profile?.shopTier || auth?.shopTier || "Reguler";
+  const shopType = (
+    myShop?.shopType ||
+    firebase.userProfile?.shopType ||
+    profile?.shopType ||
+    auth?.shopType ||
+    "UMKM Lokal"
+  ) as ShopType;
 
   useEffect(() => {
-    if (auth && (!profile || profile._id !== auth._id)) {
+    if (auth && !shouldSkipBackendCalls() && (!profile || profile._id !== auth._id)) {
       dispatch(getUserProfileRequest());
     }
   }, [auth, profile, dispatch]);
 
   const loadSellerData = useCallback(async () => {
-    if (!auth || !hasShop) return;
+    if (!auth || !firebase.firebaseUser) return;
     setLoadingData(true);
     try {
-      const [prodRes, ordRes] = await Promise.all([
-        API.fetchMyProducts(),
-        API.fetchSellerOrders(),
+      const [shopDoc, prods] = await Promise.all([
+        fetchMyFirebaseShop(),
+        fetchMyFirebaseProducts(),
       ]);
-      const prodData = prodRes?.data;
-      setMyProducts(Array.isArray(prodData?.products) ? prodData.products : []);
+
+      if (shopDoc) {
+        setMyShop(shopDoc);
+        if (
+          !auth.hasShop ||
+          auth.shopId !== shopDoc.id ||
+          auth.shopName !== shopDoc.name ||
+          auth.shopType !== shopDoc.shopType
+        ) {
+          dispatch(
+            updateAuthShop({
+              role: auth.isAdmin ? "admin" : "seller",
+              roles: Array.from(new Set([...(auth.roles || ["buyer"]), "buyer", "seller"])),
+              hasShop: true,
+              shopId: shopDoc.id,
+              shopName: shopDoc.name,
+              shopDescription: shopDoc.description,
+              shopCity: shopDoc.city,
+              shopTier: shopDoc.tier,
+              shopType: shopDoc.shopType,
+            })
+          );
+        }
+      }
+
+      const safeProds = Array.isArray(prods) ? prods : [];
+      setMyProducts(safeProds);
       setStats({
-        totalProducts: Number(prodData?.stats?.totalProducts || 0),
-        totalStock: Number(prodData?.stats?.totalStock || 0),
-        totalSold: Number(prodData?.stats?.totalSold || 0),
+        totalProducts: safeProds.length,
+        totalStock: safeProds.reduce((sum, p) => sum + Number(p.count || 0), 0),
+        totalSold: safeProds.reduce((sum, p) => sum + Number(p.soldCount || 0), 0),
       });
-      setSellerOrders(Array.isArray(ordRes?.data) ? ordRes.data : []);
+
+      if ((shopDoc || hasShop) && !shouldSkipBackendCalls()) {
+        try {
+          const ordRes = await API.fetchSellerOrders();
+          setSellerOrders(Array.isArray(ordRes?.data) ? ordRes.data : []);
+        } catch {
+          setSellerOrders([]);
+        }
+      } else {
+        setSellerOrders([]);
+      }
     } catch (err: any) {
-      message.error(getCustomError(err).message);
+      const msg = getFriendlyFirestoreError(
+        err,
+        "Gagal memuat data toko dari Firestore."
+      );
+      if (isOfflineFirestoreError(err)) {
+        message.info(msg);
+      } else {
+        message.error(msg);
+      }
     } finally {
       setLoadingData(false);
     }
-  }, [auth, hasShop]);
+  }, [auth, dispatch, firebase.firebaseUser, hasShop]);
 
   useEffect(() => {
     loadSellerData();
   }, [loadSellerData]);
 
   const handleOpenOrUpdateShop = async (values: any, isEdit = false) => {
+    if (!firebase.firebaseUser) {
+      message.info(
+        "Silakan masuk dengan akun Google atau Email terlebih dahulu untuk menyimpan toko ke Firestore."
+      );
+      history.push("/login");
+      return;
+    }
     setOpeningShop(true);
     try {
-      const res = await API.openOrUpdateShop({
-        shopName: String(values.shopName || "").trim(),
-        shopDescription: String(values.shopDescription || "").trim(),
-        shopCity: String(values.shopCity || "").trim(),
-        shopType: values.shopType || "UMKM Lokal",
-      });
-      const updatedUser = res?.data?.user;
-      if (updatedUser) {
-        dispatch(updateAuthShop(updatedUser));
-        dispatch(getUserProfileRequest());
-        dispatch(getProductListRequest());
-      }
-      saveFirebaseShop({
-        id:
-          updatedUser?.shopId ||
-          auth?.shopId ||
-          (updatedUser?._id || auth?._id
-            ? `shop-${String(updatedUser?._id || auth?._id)}`
-            : undefined),
+      const saved = await saveFirebaseShop({
+        id: myShop?.id || auth?.shopId,
         name: String(values.shopName || "").trim(),
         description: String(values.shopDescription || "").trim(),
         city: String(values.shopCity || "").trim() || "Arjawinangun, Kab. Cirebon",
         shopType: values.shopType || "UMKM Lokal",
-      }).catch(() => undefined);
+      });
+
+      setMyShop(saved);
+      dispatch(
+        updateAuthShop({
+          role: auth?.isAdmin ? "admin" : "seller",
+          roles: Array.from(new Set([...(auth?.roles || ["buyer"]), "buyer", "seller"])),
+          hasShop: true,
+          shopId: saved.id,
+          shopName: saved.name,
+          shopDescription: saved.description,
+          shopCity: saved.city,
+          shopTier: saved.tier,
+          shopType: saved.shopType,
+        })
+      );
+      dispatch(getProductListRequest());
       message.success(
-        res?.data?.message ||
-          (isEdit
-            ? "Informasi toko diperbarui!"
-            : "Selamat! Toko Anda kini aktif.")
+        isEdit
+          ? "Informasi toko berhasil diperbarui di Firestore!"
+          : "Selamat! Toko Anda kini aktif dan tersimpan di Firestore."
       );
       if (isEdit) {
         setEditShopOpen(false);
       }
+      loadSellerData();
     } catch (err: any) {
-      message.error(getCustomError(err).message);
+      const msg = getFriendlyFirestoreError(
+        err,
+        err?.message || "Gagal menyimpan data toko ke Firestore."
+      );
+      if (isOfflineFirestoreError(err)) {
+        message.info(msg);
+      } else {
+        message.error(msg);
+      }
     } finally {
       setOpeningShop(false);
     }
   };
 
+  const handleToggleShopOpen = async () => {
+    if (!firebase.firebaseUser) {
+      message.info("Silakan masuk terlebih dahulu.");
+      return;
+    }
+    setTogglingOpen(true);
+    try {
+      const nextState = await toggleFirebaseShopOpen(
+        myShop?.id || auth?.shopId,
+        myShop ? !myShop.isOpen : false
+      );
+      setMyShop((prev) => (prev ? { ...prev, isOpen: nextState } : prev));
+      message.success(nextState ? "Status Toko: BUKA" : "Status Toko: TUTUP");
+    } catch (err: any) {
+      const msg = getFriendlyFirestoreError(
+        err,
+        err?.message || "Gagal mengubah status buka/tutup toko."
+      );
+      if (isOfflineFirestoreError(err)) {
+        message.info(msg);
+      } else {
+        message.error(msg);
+      }
+    } finally {
+      setTogglingOpen(false);
+    }
+  };
+
   const handleDeleteProduct = async (id: string) => {
     try {
-      await API.deleteProduct(id);
+      await deleteFirebaseProduct(id);
       message.success("Barang berhasil dihapus dari toko.");
       dispatch(getProductListRequest());
       loadSellerData();
     } catch (err: any) {
-      message.error(getCustomError(err).message);
+      const msg = getFriendlyFirestoreError(
+        err,
+        err?.message || "Gagal menghapus produk."
+      );
+      if (isOfflineFirestoreError(err)) {
+        message.info(msg);
+      } else {
+        message.error(msg);
+      }
     }
   };
 
   const handleRequestMall = async () => {
+    if (shouldSkipBackendCalls()) {
+      message.info(
+        "Pengajuan verifikasi Toko Mall membutuhkan konfirmasi admin. Silakan kirim pesan melalui Kotak Saran."
+      );
+      return;
+    }
     setRequestingMall(true);
     try {
       const res = await API.requestMallVerificationApi();
@@ -233,16 +371,29 @@ export const SellerCenter: FC = () => {
     if (!flashProduct?._id) return;
     setSavingFlash(true);
     try {
-      const res = await API.toggleFlashSaleApi(flashProduct._id, {
+      await toggleFirebaseFlashSale(
+        flashProduct._id,
         active,
-        ...(active ? { flashSalePrice: flashPrice } : {}),
-      });
-      message.success(res?.data?.message || "Status Flash Sale diperbarui.");
+        active ? flashPrice : undefined
+      );
+      message.success(
+        active
+          ? "Flash Sale berhasil diaktifkan!"
+          : "Flash Sale dinonaktifkan."
+      );
       setFlashProduct(null);
       dispatch(getProductListRequest());
       loadSellerData();
     } catch (err: any) {
-      message.error(getCustomError(err).message);
+      const msg = getFriendlyFirestoreError(
+        err,
+        err?.message || "Gagal memperbarui status Flash Sale."
+      );
+      if (isOfflineFirestoreError(err)) {
+        message.info(msg);
+      } else {
+        message.error(msg);
+      }
     } finally {
       setSavingFlash(false);
     }
@@ -614,18 +765,10 @@ export const SellerCenter: FC = () => {
             </Button>
           )}
           <Button
-            onClick={async () => {
-              try {
-                const res = await API.toggleShopOpenApi();
-                message.success(
-                  res?.data?.isOpen ? "Status Toko: BUKA" : "Status Toko: TUTUP"
-                );
-              } catch (err: any) {
-                message.error(getCustomError(err).message);
-              }
-            }}
+            loading={togglingOpen}
+            onClick={handleToggleShopOpen}
           >
-            Ubah Status Buka/Tutup
+            {myShop && !myShop.isOpen ? "Buka Toko" : "Tutup Sementara"}
           </Button>
           {(auth.isAdmin || (auth.roles || []).includes("courier")) && (
             <Button onClick={() => history.push("/kurir")}>
@@ -644,7 +787,7 @@ export const SellerCenter: FC = () => {
           )}
           <Button
             icon={<EyeOutlined />}
-            onClick={() => history.push(`/toko/${auth._id}`)}
+            onClick={() => history.push(`/toko/${myShop?.id || auth.shopId || auth._id}`)}
           >
             Lihat Etalase Toko
           </Button>
