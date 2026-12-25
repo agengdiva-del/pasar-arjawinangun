@@ -4,6 +4,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  orderBy,
   query,
   setDoc,
   updateDoc,
@@ -17,6 +18,29 @@ import {
   handleFirestoreError,
   OperationType,
 } from "../config/firebase";
+import { Product } from "../store/@types";
+import { ShopTier } from "../store/@types/productDetails";
+import { getFallbackImage } from "../utils/format";
+
+export const DEFAULT_MARKETPLACE_CATEGORIES: Array<{
+  slug: string;
+  name: string;
+}> = [
+  { slug: "sayur-bumbu", name: "Sayur & Bumbu" },
+  { slug: "buah-segar", name: "Buah Segar" },
+  { slug: "daging-ikan", name: "Daging & Ikan" },
+  { slug: "pasar-ayam", name: "Pasar Ayam" },
+  { slug: "beras-sembako", name: "Beras & Sembako" },
+  { slug: "jajanan-kuliner", name: "Jajanan & Kuliner" },
+  { slug: "kebutuhan-rumah", name: "Kebutuhan Rumah" },
+  { slug: "toko-bangunan", name: "Toko Bangunan" },
+  { slug: "alat-tukang", name: "Alat Tukang" },
+  { slug: "atk", name: "ATK" },
+  { slug: "pasar-loak", name: "Pasar Loak" },
+  { slug: "bengkel", name: "Bengkel" },
+  { slug: "potong-rambut", name: "Potong Rambut" },
+  { slug: "jasa", name: "Jasa" },
+];
 
 export const VALID_SHOP_TYPES = [
   "UMKM Lokal",
@@ -69,6 +93,65 @@ function isAllowedShopType(val: string): boolean {
   return (VALID_SHOP_TYPES as readonly string[]).includes(val);
 }
 
+function normalizeShopTier(raw: unknown): ShopTier {
+  const val = String(raw || "").trim();
+  if (val === "Mall" || val === "Star+" || val === "Star" || val === "Reguler") {
+    return val;
+  }
+  return "Reguler";
+}
+
+export function mapFirestoreProduct(docId: string, data: Record<string, any>): Product {
+  const category = String(data?.category || "Kebutuhan Harian").trim();
+  const price = Number(data?.price || 0);
+  const originalPrice = Number(data?.originalPrice || 0);
+  const hasDiscount = originalPrice > price && price > 0;
+  const flashSaleDiscountPercent =
+    typeof data?.flashSaleDiscountPercent === "number"
+      ? data.flashSaleDiscountPercent
+      : hasDiscount
+      ? Math.round(((originalPrice - price) / originalPrice) * 100)
+      : 0;
+  const image = String(data?.image || "").trim();
+  const reviews = Array.isArray(data?.reviews) ? data.reviews : [];
+
+  return {
+    _id: docId,
+    user: String(data?.ownerId || data?.user || ""),
+    name: String(data?.name || "Produk Lokal"),
+    image: !image || image === "/images/file.jpg" ? getFallbackImage(category) : image,
+    brand: String(data?.brand || "UMKM Arjawinangun"),
+    category,
+    categorySlug: data?.categorySlug ? String(data.categorySlug) : undefined,
+    type: String(data?.type || data?.shopType || "UMKM Lokal"),
+    unit: data?.unit ? String(data.unit) : undefined,
+    sizes: Array.isArray(data?.sizes) ? data.sizes : undefined,
+    shopId: data?.shopId ? String(data.shopId) : undefined,
+    shopName: data?.shopName ? String(data.shopName) : "Toko Pasar Arjawinangun",
+    shopTier: normalizeShopTier(data?.shopTier || data?.tier),
+    shopType: data?.shopType ? String(data.shopType) : "UMKM Lokal",
+    description: String(data?.description || "Produk lokal Pasar Arjawinangun."),
+    specs: data?.specs && typeof data.specs === "object" ? data.specs : undefined,
+    rating: Number(data?.rating || 4.8),
+    reviews,
+    numReviews: Number(data?.numReviews ?? reviews.length),
+    price,
+    ...(originalPrice > 0 ? { originalPrice } : {}),
+    flashSaleActive: Boolean(data?.flashSaleActive),
+    flashSaleOffered: Boolean(data?.flashSaleOffered),
+    flashSaleDiscountPercent,
+    count: Math.max(0, Number(data?.count ?? 0)),
+    soldCount: Math.max(0, Number(data?.soldCount ?? 0)),
+    chatResponseRate:
+      typeof data?.chatResponseRate === "number" ? data.chatResponseRate : undefined,
+    chatResponseMinutes:
+      typeof data?.chatResponseMinutes === "number"
+        ? data.chatResponseMinutes
+        : undefined,
+    isPromoted: Boolean(data?.isPromoted),
+  };
+}
+
 export function canUseFirebaseWrites(): boolean {
   return Boolean(
     isFirebaseConfigured &&
@@ -78,15 +161,122 @@ export function canUseFirebaseWrites(): boolean {
   );
 }
 
-// ---- Public Catalog Reads (with graceful empty/null fallback) ----
-export async function fetchFirebaseProducts(maxItems = 50): Promise<any[] | null> {
-  if (!db) return null;
+// ---- Public Catalog Reads (100% direct Firestore, empty array on empty collection) ----
+export async function fetchFirebaseProducts(maxItems = 100): Promise<Product[]> {
+  if (!db) return [];
+  const bounded = Math.max(1, Math.min(maxItems, 100));
   try {
-    const q = query(collection(db, "products"), limit(Math.min(maxItems, 50)));
-    const snap = await getDocs(q);
-    if (snap.empty) return null;
-    return snap.docs.map((d) => ({ _id: d.id, ...d.data() }));
-  } catch {
+    const orderedQuery = query(
+      collection(db, "products"),
+      orderBy("soldCount", "desc"),
+      limit(bounded)
+    );
+    const snap = await getDocs(orderedQuery);
+    return snap.docs.map((d) => mapFirestoreProduct(d.id, d.data()));
+  } catch (err) {
+    // Fallback query without orderBy if any document lacks soldCount or index is building
+    try {
+      const simpleQuery = query(collection(db, "products"), limit(bounded));
+      const snap = await getDocs(simpleQuery);
+      return snap.docs.map((d) => mapFirestoreProduct(d.id, d.data()));
+    } catch (innerErr) {
+      console.warn("Firestore products read fallback:", innerErr);
+      return [];
+    }
+  }
+}
+
+export async function fetchFirebaseRecommendedProducts(maxItems = 100): Promise<Product[]> {
+  return fetchFirebaseProducts(maxItems);
+}
+
+export async function fetchFirebaseFlashSaleProducts(maxItems = 12): Promise<Product[]> {
+  if (!db) return [];
+  const bounded = Math.max(1, Math.min(maxItems, 50));
+  try {
+    const flashQuery = query(
+      collection(db, "products"),
+      where("flashSaleActive", "==", true),
+      limit(bounded)
+    );
+    const snap = await getDocs(flashQuery);
+    return snap.docs
+      .map((d) => mapFirestoreProduct(d.id, d.data()))
+      .sort(
+        (a, b) =>
+          (b.flashSaleDiscountPercent || 0) - (a.flashSaleDiscountPercent || 0) ||
+          (b.soldCount || 0) - (a.soldCount || 0)
+      );
+  } catch (err) {
+    console.warn("Firestore flash sale read fallback:", err);
+    return [];
+  }
+}
+
+export async function searchFirebaseProducts(
+  keyword: string,
+  maxItems = 100
+): Promise<Product[]> {
+  if (!db) return [];
+  const term = String(keyword || "").trim().toLowerCase();
+  if (!term) {
+    return fetchFirebaseProducts(maxItems);
+  }
+
+  // Exact category match uses indexed Firestore `where` query first
+  const exactCategory = DEFAULT_MARKETPLACE_CATEGORIES.find(
+    (c) => c.name.toLowerCase() === term || c.slug.toLowerCase() === term
+  );
+
+  let docs: Product[] = [];
+  if (exactCategory) {
+    try {
+      const catQuery = query(
+        collection(db, "products"),
+        where("category", "==", exactCategory.name),
+        limit(Math.max(1, Math.min(maxItems, 100)))
+      );
+      const snap = await getDocs(catQuery);
+      docs = snap.docs.map((d) => mapFirestoreProduct(d.id, d.data()));
+    } catch (err) {
+      console.warn("Firestore category query fallback:", err);
+    }
+  }
+
+  if (docs.length > 0) {
+    return docs.sort((a, b) => (b.soldCount || 0) - (a.soldCount || 0));
+  }
+
+  // General keyword search across Firestore product fields
+  const allProducts = await fetchFirebaseProducts(maxItems);
+  return allProducts.filter((p) => {
+    const haystack = [
+      p.name,
+      p.category,
+      p.brand,
+      p.description,
+      p.shopName,
+      p.shopType,
+      p.type,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(term);
+  });
+}
+
+export async function fetchFirebaseProductById(
+  productId: string
+): Promise<Product | null> {
+  if (!db || !productId) return null;
+  const cleanId = sanitizeId(productId);
+  try {
+    const snap = await getDoc(doc(db, "products", cleanId));
+    if (!snap.exists()) return null;
+    return mapFirestoreProduct(snap.id, snap.data());
+  } catch (err) {
+    console.warn("Firestore product detail read failed:", err);
     return null;
   }
 }

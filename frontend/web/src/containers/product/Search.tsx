@@ -20,7 +20,9 @@ import { CardItem } from "../../components/CardItem";
 
 // Custom Hooks
 import { useAuth, useProductList } from "../../hooks";
-import { fetchCategories, fetchFavorites, toggleFavoriteApi } from "../../services/api";
+import { shouldSkipBackendCalls } from "../../config/app";
+import { DEFAULT_MARKETPLACE_CATEGORIES } from "../../services/firebaseService";
+import { fetchFavorites, toggleFavoriteApi } from "../../services/api";
 import { SHOP_TYPES } from "../../utils/roles";
 
 interface SearchParams {
@@ -43,7 +45,7 @@ export const Search: FC = () => {
 
   const [offset, setOffset] = useState(0);
   const [sortBy, setSortBy] = useState<SortOption>("default");
-  const [categories, setCategories] = useState<Array<{ slug: string; name: string }>>([]);
+  const categories = DEFAULT_MARKETPLACE_CATEGORIES;
   const [filterOpen, setFilterOpen] = useState(false);
   const [sizeFilter, setSizeFilter] = useState<string>("");
   const [minRating, setMinRating] = useState<number>(0);
@@ -63,15 +65,7 @@ export const Search: FC = () => {
   }, [queryFilter]);
 
   useEffect(() => {
-    fetchCategories()
-      .then((res: any) =>
-        setCategories(Array.isArray(res?.data) ? res.data : [])
-      )
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    if (!authState.auth) {
+    if (!authState.auth || shouldSkipBackendCalls()) {
       setFavIds([]);
       return;
     }
@@ -91,7 +85,6 @@ export const Search: FC = () => {
 
   useEffect(() => {
     if (errors.results) {
-      message.error(errors.results.message);
       dispatch(clearProductListError());
     }
   }, [dispatch, errors.results]);
@@ -100,6 +93,14 @@ export const Search: FC = () => {
     if (!authState.auth) {
       message.info("Masuk terlebih dahulu untuk menyimpan wishlist.");
       history.push("/login");
+      return;
+    }
+    if (shouldSkipBackendCalls()) {
+      setFavIds((prev) =>
+        prev.includes(productId)
+          ? prev.filter((item) => item !== productId)
+          : [...prev, productId]
+      );
       return;
     }
     try {

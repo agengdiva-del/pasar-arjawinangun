@@ -32,12 +32,12 @@ import { JastipIcon } from "./JastipIcon";
 
 // Custom Hooks
 import { useAuth, useProductList } from "../hooks";
+import { useFirebase } from "./FirebaseProvider";
+import { shouldSkipBackendCalls } from "../config/app";
 import { formatRupiah, getFallbackImage } from "../utils/format";
 import {
   fetchFavorites,
-  fetchWalletLoyalty,
   toggleFavoriteApi,
-  trackProductClick,
 } from "../services/api";
 import { shareAppToFriends } from "../utils/share";
 
@@ -80,6 +80,7 @@ export const Landing: FC = () => {
   const dispatch = useDispatch();
   const history = useHistory();
   const { authState } = useAuth();
+  const firebase = useFirebase();
   const { productList } = useProductList();
   const { products, isLoading, errors } = productList;
 
@@ -112,20 +113,29 @@ export const Landing: FC = () => {
       setFavIds([]);
       return;
     }
+    if (firebase.userProfile) {
+      setCoins(Number(firebase.userProfile.points || 0));
+    }
+    if (shouldSkipBackendCalls()) {
+      return;
+    }
     fetchFavorites()
       .then((res: any) => setFavIds(Array.isArray(res?.data?.ids) ? res.data.ids : []))
       .catch(() => {});
-    fetchWalletLoyalty()
-      .then((res: any) => {
-        if (res?.data?.coins !== undefined) setCoins(Number(res.data.coins));
-      })
-      .catch(() => {});
-  }, [authState.auth]);
+  }, [authState.auth, firebase.userProfile]);
 
   const handleToggleFavorite = async (productId: string) => {
     if (!authState.auth) {
       message.info("Masuk terlebih dahulu untuk menyimpan wishlist.");
       history.push("/login");
+      return;
+    }
+    if (shouldSkipBackendCalls()) {
+      setFavIds((prev) =>
+        prev.includes(productId)
+          ? prev.filter((item) => item !== productId)
+          : [...prev, productId]
+      );
       return;
     }
     try {
@@ -556,9 +566,6 @@ export const Landing: FC = () => {
                     <Link
                       to={`/product/${featuredFlashItem._id}`}
                       className="flash-spotlight-media"
-                      onClick={() =>
-                        featuredFlashItem._id && trackProductClick(featuredFlashItem._id, "")
-                      }
                     >
                       {featuredFlashItem.shopTier === "Mall" && (
                         <span className="shopee-mall-flag">Mall</span>
@@ -585,9 +592,6 @@ export const Landing: FC = () => {
                       <Link
                         to={`/product/${featuredFlashItem._id}`}
                         className="flash-spotlight-title"
-                        onClick={() =>
-                          featuredFlashItem._id && trackProductClick(featuredFlashItem._id, "")
-                        }
                       >
                         {featuredFlashItem.name}
                       </Link>
@@ -625,9 +629,6 @@ export const Landing: FC = () => {
                       <Link
                         to={`/product/${featuredFlashItem._id}`}
                         className="flash-spotlight-cta"
-                        onClick={() =>
-                          featuredFlashItem._id && trackProductClick(featuredFlashItem._id, "")
-                        }
                       >
                         <ThunderboltFilled />
                         <span>Beli Sekarang</span>
@@ -665,7 +666,6 @@ export const Landing: FC = () => {
                       key={item._id}
                       to={`/product/${item._id}`}
                       className="flash-card"
-                      onClick={() => item._id && trackProductClick(item._id, "")}
                     >
                       <div className="flash-card-media">
                         {item.shopTier === "Mall" && (
@@ -773,37 +773,37 @@ export const Landing: FC = () => {
 
           {isLoading && !products ? (
             <Loading />
-          ) : errors.results && filteredProducts.length === 0 ? (
+          ) : visibleProducts.length === 0 ? (
             <div className="empty">
               <Empty
                 description={
-                  errors.results.message || "Gagal memuat produk dari server."
+                  safeProducts.length === 0
+                    ? "Belum ada produk di katalog Firestore saat ini."
+                    : "Belum ada produk di filter ini."
                 }
               >
-                <Button
-                  type="primary"
-                  onClick={() => dispatch(getProductListRequest())}
-                >
-                  Muat Ulang Produk
-                </Button>
-              </Empty>
-            </div>
-          ) : visibleProducts.length === 0 ? (
-            <div className="empty">
-              <Empty description="Belum ada produk di filter ini">
-                <Button
-                  type="primary"
-                  onClick={() =>
-                    applyShortcutFilter({
-                      category: "Semua",
-                      tier: "ALL",
-                      promo: false,
-                      sort: "default",
-                    })
-                  }
-                >
-                  Tampilkan Semua Produk
-                </Button>
+                {safeProducts.length === 0 ? (
+                  <Button
+                    type="primary"
+                    onClick={() => dispatch(getProductListRequest())}
+                  >
+                    Muat Ulang Produk
+                  </Button>
+                ) : (
+                  <Button
+                    type="primary"
+                    onClick={() =>
+                      applyShortcutFilter({
+                        category: "Semua",
+                        tier: "ALL",
+                        promo: false,
+                        sort: "default",
+                      })
+                    }
+                  >
+                    Tampilkan Semua Produk
+                  </Button>
+                )}
               </Empty>
             </div>
           ) : (

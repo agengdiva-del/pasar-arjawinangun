@@ -13,7 +13,6 @@ import {
 // Custom Helpers & Types
 import { Product } from "../store/@types";
 import { formatRupiah, getFallbackImage } from "../utils/format";
-import { trackProductClick } from "../services/api";
 
 type Props = {
   product: Product;
@@ -43,9 +42,6 @@ export const CardItem: FC<Props> = ({
       }
     } catch {
       // Ignore storage errors
-    }
-    if (product._id) {
-      trackProductClick(product._id, searchKeyword);
     }
   };
 

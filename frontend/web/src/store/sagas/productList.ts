@@ -1,64 +1,38 @@
 import { Action } from "@reduxjs/toolkit";
 import { all, call, fork, put, takeLatest } from "redux-saga/effects";
 
-import * as API from "../../services/api";
-
-import { getCustomError } from "../../utils/api-helper";
+import {
+  fetchFirebaseProducts,
+  searchFirebaseProducts,
+} from "../../services/firebaseService";
 
 import {
   getProductListRequest,
   getProductListSuccess,
-  getProductListError,
   searchProductRequest,
   searchProductSuccess,
-  searchProductError,
 } from "../actions/actions";
 
 const getProductList = function* (action: Action): Generator<any, void, any> {
+  if (!getProductListRequest.match(action)) return;
   try {
-    if (getProductListRequest.match(action)) {
-      const res = yield call(API.fetchProductList, action.payload);
-      const data = res?.data;
-      if (res?.status !== 200 || !Array.isArray(data)) {
-        yield put(
-          getProductListError(
-            getCustomError(
-              data?.error ||
-                data?.message ||
-                "Data produk belum tersedia, silakan muat ulang."
-            )
-          )
-        );
-      } else {
-        yield put(getProductListSuccess(data));
-      }
-    }
-  } catch (error: any) {
-    yield put(getProductListError(getCustomError(error)));
+    const products = yield call(fetchFirebaseProducts, 100);
+    yield put(getProductListSuccess(Array.isArray(products) ? products : []));
+  } catch {
+    // Clean empty state without backend error toast
+    yield put(getProductListSuccess([]));
   }
 };
 
 const searchProduct = function* (action: Action): Generator<any, void, any> {
+  if (!searchProductRequest.match(action)) return;
   try {
-    if (searchProductRequest.match(action)) {
-      const res = yield call(API.searchProduct, action.payload);
-      const data = res?.data;
-      if (res?.status !== 200 || !Array.isArray(data)) {
-        yield put(
-          searchProductError(
-            getCustomError(
-              data?.error ||
-                data?.message ||
-                "Data pencarian produk tidak valid."
-            )
-          )
-        );
-      } else {
-        yield put(searchProductSuccess(data));
-      }
-    }
-  } catch (error: any) {
-    yield put(searchProductError(getCustomError(error)));
+    const keyword = String(action.payload?.keyword || "");
+    const products = yield call(searchFirebaseProducts, keyword, 100);
+    yield put(searchProductSuccess(Array.isArray(products) ? products : []));
+  } catch {
+    // Clean empty state without backend error toast
+    yield put(searchProductSuccess([]));
   }
 };
 

@@ -182,7 +182,7 @@ const isHtmlPayload = (res: any): boolean => {
 const buildHtmlError = (url: string, status?: number): ApiRequestError => {
   if (isNativeApp() && isRelativeApiUrl(url)) {
     return createApiError(
-      "URL server backend belum dikonfigurasi untuk build APK. Aplikasi menggunakan Firebase Auth & Firestore secara langsung.",
+      "Layanan API backend opsional tidak aktif pada mode APK standalone.",
       { status: status || 200, isHtmlResponse: true, isBackendUnavailable: true }
     );
   }
@@ -218,7 +218,7 @@ const normalizeJsonResponse = (res: any, url = "") => {
 const assertBackendCallable = (url: string) => {
   if (shouldSkipBackendCalls() && isRelativeApiUrl(url)) {
     throw createApiError(
-      "URL server backend belum dikonfigurasi untuk build APK. Aplikasi menggunakan Firebase Auth & Firestore secara langsung.",
+      "Layanan API backend opsional tidak aktif pada mode APK standalone.",
       { isBackendUnavailable: true, code: "APK_NO_API_BASE" }
     );
   }

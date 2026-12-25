@@ -39,6 +39,7 @@ import { Loading } from "../../components/Loading";
 import { Rating } from "../../components/Rating";
 import { formatRupiah, getFallbackImage } from "../../utils/format";
 import { fetchFavorites, toggleFavoriteApi } from "../../services/api";
+import { shouldSkipBackendCalls } from "../../config/app";
 
 // Custom Hooks
 import { useAuth, useProductDetail } from "../../hooks";
@@ -74,7 +75,7 @@ export const Product: FC = () => {
   }, [productDetail]);
 
   useEffect(() => {
-    if (!authState.auth) {
+    if (!authState.auth || shouldSkipBackendCalls()) {
       setIsFav(false);
       return;
     }
@@ -103,6 +104,10 @@ export const Product: FC = () => {
     if (!authState.auth) {
       message.info("Masuk terlebih dahulu untuk menyimpan wishlist.");
       history.push("/login");
+      return;
+    }
+    if (shouldSkipBackendCalls()) {
+      setIsFav((prev) => !prev);
       return;
     }
     try {
