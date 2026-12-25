@@ -54,7 +54,7 @@ const requestConfig: RequestConfig = {
   ],
   headers: {},
   params: {},
-  timeout: 330000,
+  timeout: 12000,
   withCredentials: false, // default
   responseType: "json", // default
   maxContentLength: 50000,

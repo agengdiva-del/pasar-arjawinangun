@@ -399,8 +399,10 @@ export const Header: FC = () => {
                 <code>REACT_APP_FIREBASE_DATABASE_ID</code>.
               </li>
               <li>
-                Jika dikosongkan, aplikasi otomatis memakai konfigurasi proyek
-                Firebase yang terpasang atau fallback ke data lokal/mock tanpa error.
+                Untuk build APK/Capacitor, kosongkan atau isi{" "}
+                <code>REACT_APP_PRODUCTION_API_ENDPOINT</code> dengan URL HTTPS
+                backend (tanpa <code>localhost</code>). Tanpa URL backend, APK
+                langsung memakai Firebase Auth &amp; Firestore.
               </li>
               <li>
                 Koleksi Firestore mencakup: <code>products</code>,{" "}

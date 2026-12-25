@@ -3,7 +3,8 @@ import { all, call, fork, put, takeLatest } from "redux-saga/effects";
 
 import * as API from "../../services/api";
 
-import { getCustomError } from "../../utils/api-helper";
+import { getCustomError, isBackendUnavailableError } from "../../utils/api-helper";
+import { shouldSkipBackendCalls } from "../../config/app";
 
 import {
   getUserProfileRequest,
@@ -17,6 +18,10 @@ import {
 const getUserProfile = function* (action: Action): Generator<any, void, any> {
   try {
     if (getUserProfileRequest.match(action)) {
+      if (shouldSkipBackendCalls()) {
+        yield put(getUserProfileError(getCustomError("Mode Firebase langsung aktif.")));
+        return;
+      }
       const res = yield call(API.fetchUserProfile, action.payload);
       const data = res?.data;
       if (
@@ -35,6 +40,15 @@ const getUserProfile = function* (action: Action): Generator<any, void, any> {
       }
     }
   } catch (error: any) {
+    if (isBackendUnavailableError(error)) {
+      yield put(
+        getUserProfileError({
+          ...getCustomError(error),
+          isBackendUnavailable: true,
+        })
+      );
+      return;
+    }
     yield put(getUserProfileError(getCustomError(error)));
   }
 };

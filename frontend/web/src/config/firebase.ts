@@ -1,5 +1,11 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
-import { getAuth, Auth } from "firebase/auth";
+import {
+  getAuth,
+  initializeAuth,
+  browserLocalPersistence,
+  indexedDBLocalPersistence,
+  Auth,
+} from "firebase/auth";
 import {
   getFirestore,
   Firestore,
@@ -47,7 +53,7 @@ export function resolveFirebaseConfig(): FirebaseResolvedConfig {
     return {
       apiKey: envApiKey.trim(),
       authDomain: isRealValue(envAuthDomain)
-        ? envAuthDomain.trim()
+        ? envAuthDomain.trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "")
         : `${envProjectId.trim()}.firebaseapp.com`,
       projectId: envProjectId.trim(),
       storageBucket: isRealValue(envStorageBucket)
@@ -113,7 +119,13 @@ if (isFirebaseConfigured) {
     });
     // Explicitly pass firestoreDatabaseId — never rely on (default) for named Enterprise DBs.
     db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-    auth = getAuth(app);
+    try {
+      auth = initializeAuth(app, {
+        persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+      });
+    } catch {
+      auth = getAuth(app);
+    }
   } catch (err) {
     console.warn("Firebase initialization skipped — falling back to local mock.", err);
     app = null;
@@ -123,6 +135,56 @@ if (isFirebaseConfigured) {
 }
 
 export { app, db, auth };
+
+export function mapFirebaseAuthError(err: any): string {
+  const code = String(err?.code || "").toLowerCase();
+  switch (code) {
+    case "auth/email-already-in-use":
+      return "Alamat email ini sudah terdaftar. Silakan masuk melalui halaman Login.";
+    case "auth/invalid-email":
+      return "Format alamat email tidak valid.";
+    case "auth/weak-password":
+      return "Kata sandi terlalu lemah. Gunakan minimal 6 karakter.";
+    case "auth/user-not-found":
+    case "auth/invalid-login-credentials":
+      return "Akun dengan email tersebut belum ditemukan atau kata sandi salah.";
+    case "auth/wrong-password":
+      return "Kata sandi yang Anda masukkan salah.";
+    case "auth/user-disabled":
+      return "Akun ini telah dinonaktifkan. Hubungi admin Pasar Arjawinangun.";
+    case "auth/too-many-requests":
+      return "Terlalu banyak percobaan login. Tunggu beberapa menit lalu coba lagi.";
+    case "auth/operation-not-allowed":
+      return "Metode pendaftaran Email/Password belum diaktifkan di Firebase Console (Authentication → Sign-in method). Gunakan login Google atau aktifkan Email/Password terlebih dahulu.";
+    case "auth/unauthorized-domain":
+      return "Domain aplikasi belum diizinkan di Firebase Console (Authentication → Settings → Authorized domains).";
+    case "auth/popup-blocked":
+      return "Popup login Google diblokir oleh browser/WebView. Aplikasi akan mencoba metode pengalihan (redirect).";
+    case "auth/popup-closed-by-user":
+      return "Jendela login Google ditutup sebelum proses selesai.";
+    case "auth/cancelled-popup-request":
+      return "Permintaan login Google sebelumnya dibatalkan. Silakan tekan tombol lagi.";
+    case "auth/operation-not-supported-in-this-environment":
+      return "Popup login tidak didukung di WebView ini. Mencoba metode redirect Google...";
+    case "auth/network-request-failed":
+      return "Gagal terhubung ke layanan Firebase Auth. Periksa koneksi internet HTTPS Anda.";
+    case "auth/web-storage-unsupported":
+      return "Penyimpanan browser/WebView dinonaktifkan. Aktifkan cookies/storage untuk login.";
+    case "auth/account-exists-with-different-credential":
+      return "Email ini sudah terhubung dengan metode login lain. Gunakan metode sebelumnya.";
+    case "auth/invalid-api-key":
+      return "Kunci API Firebase (REACT_APP_FIREBASE_API_KEY) tidak valid.";
+    case "auth/app-not-authorized":
+      return "Aplikasi ini tidak diizinkan menggunakan konfigurasi Firebase Auth tersebut.";
+    default: {
+      const rawMsg = String(err?.message || "").trim();
+      if (code) {
+        return `Autentikasi Firebase gagal (${code}): ${rawMsg || "Silakan coba lagi."}`;
+      }
+      return rawMsg || "Autentikasi Firebase gagal. Silakan coba lagi.";
+    }
+  }
+}
 
 export enum OperationType {
   CREATE = "create",

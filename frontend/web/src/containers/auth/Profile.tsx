@@ -59,6 +59,8 @@ import { claimFirebaseDailyCheckIn } from "../../services/firebaseService";
 
 // Custom Hooks
 import { useAuth, useOrder, useProfile } from "../../hooks";
+import { useFirebase } from "../../components/FirebaseProvider";
+import { shouldSkipBackendCalls } from "../../config/app";
 import { Product } from "../../store/@types";
 import { getRoleLabel, getShopTypeColor } from "../../utils/roles";
 
@@ -89,24 +91,55 @@ export const Profile: FC = () => {
   const { authState } = useAuth();
   const { profileState } = useProfile();
   const { orderState } = useOrder();
+  const firebase = useFirebase();
 
   const { auth } = authState;
   const { profile, isLoading, errors } = profileState;
   const { orders } = orderState;
 
+  const isFirebaseSession = Boolean(
+    auth &&
+      (auth.verificationMethod === "google-firebase" ||
+        auth.verificationMethod === "email-firebase")
+  );
+  const fallbackProfile =
+    auth && (isFirebaseSession || shouldSkipBackendCalls() || errors.results)
+      ? {
+          _id: auth._id,
+          name: firebase.userProfile?.name || auth.name,
+          email: firebase.userProfile?.email || auth.email,
+          phone: firebase.userProfile?.phone || auth.phone,
+          role: firebase.userProfile?.role || auth.role || "buyer",
+          roles: firebase.userProfile?.roles || auth.roles || ["buyer"],
+          isAdmin: Boolean(firebase.userProfile?.isAdmin ?? auth.isAdmin),
+          hasShop: Boolean(firebase.userProfile?.hasShop ?? auth.hasShop),
+          shopName: firebase.userProfile?.shopName || auth.shopName || "",
+          shopType: firebase.userProfile?.shopType || auth.shopType,
+          isVerified: Boolean(auth.isVerified),
+          verificationMethod: auth.verificationMethod,
+        }
+      : null;
+  const activeProfile: any = profile?.name ? profile : fallbackProfile;
+
   useEffect(() => {
     if (errors.results) {
-      message.error(errors.results.message);
+      const isSoftFallback =
+        shouldSkipBackendCalls() ||
+        isFirebaseSession ||
+        Boolean((errors.results as any)?.isBackendUnavailable);
+      if (!isSoftFallback) {
+        message.error(errors.results.message);
+      }
       dispatch(clearUserError());
-      setValidationStatus("error");
-      setFeedback(true);
+      setValidationStatus(isSoftFallback ? "success" : "error");
+      setFeedback(!isSoftFallback);
     }
-  }, [dispatch, errors.results]);
+  }, [dispatch, errors.results, isFirebaseSession]);
 
   useEffect(() => {
     if (!auth) {
       history.push("/login");
-    } else if (!profile || profile._id !== auth._id) {
+    } else if (!shouldSkipBackendCalls() && (!profile || profile._id !== auth._id)) {
       dispatch(getUserProfileRequest());
     }
   }, [history, auth, dispatch, profile]);
@@ -223,11 +256,11 @@ export const Profile: FC = () => {
   return (
     <div className="page-shell">
       <div className="marketplace-section">
-        {errors.results && profile === null ? (
+        {errors.results && !activeProfile ? (
           <div className="empty">
             <Empty description="Gagal memuat profil" />
           </div>
-        ) : profile?.name ? (
+        ) : activeProfile?.name ? (
           <>
             <PageHeader
               style={{ padding: "0 0 12px" }}
@@ -236,22 +269,22 @@ export const Profile: FC = () => {
               subTitle="Pasar Arjawinangun"
               tags={[
                 <Tag key="primary-role" color="magenta">
-                  {getRoleLabel(profile.role || auth?.role)}
+                  {getRoleLabel(activeProfile.role || auth?.role)}
                 </Tag>,
-                ...(profile.isVerified
+                ...(activeProfile.isVerified
                   ? [
                       <Tag key="verified" color="green">
                         <SafetyCertificateOutlined /> Terverifikasi{" "}
-                        {profile.verificationMethod
-                          ? `(${profile.verificationMethod.toUpperCase()})`
+                        {activeProfile.verificationMethod
+                          ? `(${String(activeProfile.verificationMethod).toUpperCase()})`
                           : ""}
                       </Tag>,
                     ]
                   : []),
-                ...(profile.hasShop && profile.shopType
+                ...(activeProfile.hasShop && activeProfile.shopType
                   ? [
-                      <Tag key="shop-type" color={getShopTypeColor(profile.shopType)}>
-                        {profile.shopType}
+                      <Tag key="shop-type" color={getShopTypeColor(activeProfile.shopType)}>
+                        {activeProfile.shopType}
                       </Tag>,
                     ]
                   : []),
@@ -276,12 +309,12 @@ export const Profile: FC = () => {
                 <ShopOutlined style={{ fontSize: 28, color: "#e91e63" }} />
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 15, color: "#222" }}>
-                    {profile.hasShop
-                      ? profile.shopName || "Toko Saya"
-                      : `Peran Utama: ${getRoleLabel(profile.role || auth?.role)}`}
+                    {activeProfile.hasShop
+                      ? activeProfile.shopName || "Toko Saya"
+                      : `Peran Utama: ${getRoleLabel(activeProfile.role || auth?.role)}`}
                   </div>
                   <div style={{ fontSize: 12.5, color: "#666" }}>
-                    {profile.phone ? `No. HP: ${profile.phone} · ` : ""}
+                    {activeProfile.phone ? `No. HP: ${activeProfile.phone} · ` : ""}
                     Transaksi COD langsung — aplikasi tidak menyimpan saldo pembayaran.
                   </div>
                 </div>
@@ -289,7 +322,7 @@ export const Profile: FC = () => {
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <Link to="/toko-saya">
                   <Button type="primary" className="btn-shopee-solid">
-                    <ShopOutlined /> {profile.hasShop ? "Toko Saya" : "Buka Toko"}
+                    <ShopOutlined /> {activeProfile.hasShop ? "Toko Saya" : "Buka Toko"}
                   </Button>
                 </Link>
                 {(auth?.isAdmin || roles.includes("courier")) && (
@@ -335,8 +368,8 @@ export const Profile: FC = () => {
                   className="profile"
                   name="profile_form"
                   initialValues={{
-                    name: profile.name,
-                    email: profile.email,
+                    name: activeProfile.name,
+                    email: activeProfile.email,
                   }}
                   onFinish={onFinish}
                 >
@@ -345,7 +378,7 @@ export const Profile: FC = () => {
                       style={{ backgroundColor: "#e91e63", fontSize: 26 }}
                       size={70}
                     >
-                      {profile.name.charAt(0).toUpperCase()}
+                      {activeProfile.name.charAt(0).toUpperCase()}
                     </Avatar>
                   </div>
                   <Form.Item

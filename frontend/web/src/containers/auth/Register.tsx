@@ -16,9 +16,19 @@ import {
 
 // Redux
 import {
-  registerAuthRequest,
+  registerAuthSuccess,
   clearAuthError,
+  clearUserProfile,
+  getUserProfileRequest,
 } from "../../store/actions/actions";
+
+// Services & Utils
+import * as API from "../../services/api";
+import { shouldSkipBackendCalls } from "../../config/app";
+import {
+  getCustomError,
+  isBackendUnavailableError,
+} from "../../utils/api-helper";
 
 // Custom Hooks
 import { useAuth } from "../../hooks";
@@ -43,6 +53,7 @@ export const Register: FC = () => {
   const [form] = Form.useForm();
   const [formError, setFormError] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [submitLoading, setSubmitLoading] = useState(false);
   const [selectedRole, setSelectedRole] = useState<SelfRegisterRole>("buyer");
 
   const { authState } = useAuth();
@@ -68,25 +79,92 @@ export const Register: FC = () => {
     setFormError(null);
     setGoogleLoading(true);
     try {
-      await firebase.signInWithGoogle();
+      const user = await firebase.signInWithGoogle(selectedRole);
+      if (user === null) {
+        message.info("Mengalihkan ke halaman login Google...");
+      }
     } catch (err: any) {
-      setFormError(err?.message || "Gagal mendaftar dengan akun Google.");
+      const msg = err?.message || "Gagal mendaftar dengan akun Google.";
+      setFormError(msg);
+      message.error(msg);
     } finally {
       setGoogleLoading(false);
     }
   };
 
-  const onFinish = ({ name, email, phone, password }: submitProps) => {
+  const onFinish = async ({ name, email, phone, password }: submitProps) => {
+    const cleanName = name.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPhone = phone ? phone.trim() : "";
+
     setFormError(null);
-    dispatch(
-      registerAuthRequest({
-        name: name.trim(),
-        email: email.trim().toLowerCase(),
-        phone: phone ? phone.trim() : "",
-        password,
-        role: selectedRole,
-      })
-    );
+    setSubmitLoading(true);
+    try {
+      // In APK builds without a remote HTTPS API endpoint, register directly via Firebase Auth + Firestore
+      if (shouldSkipBackendCalls()) {
+        if (!firebase.configured) {
+          throw new Error(
+            "Konfigurasi Firebase belum tersedia dan URL backend APK belum diatur."
+          );
+        }
+        await firebase.registerWithEmail({
+          name: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone,
+          password,
+          role: selectedRole,
+        });
+        return;
+      }
+
+      // Try backend registration first when API is reachable
+      try {
+        const res: any = await API.registerUser({
+          name: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone,
+          password,
+          role: selectedRole,
+        });
+        const data = res?.data;
+        if (
+          res?.status !== 201 ||
+          !data ||
+          typeof data !== "object" ||
+          !("token" in data)
+        ) {
+          throw new Error(
+            data?.message || data?.error || "Gagal mendaftarkan akun baru."
+          );
+        }
+        dispatch(clearUserProfile());
+        dispatch(registerAuthSuccess(data));
+        dispatch(getUserProfileRequest());
+        return;
+      } catch (backendErr: any) {
+        // Fallback directly to Firebase Auth + Firestore users/{uid} when backend is 502/503/504/timeout/HTML
+        if (firebase.configured && isBackendUnavailableError(backendErr)) {
+          message.info(
+            "Backend sedang tidak terjangkau — mendaftarkan akun langsung ke Firebase."
+          );
+          await firebase.registerWithEmail({
+            name: cleanName,
+            email: cleanEmail,
+            phone: cleanPhone,
+            password,
+            role: selectedRole,
+          });
+          return;
+        }
+        throw backendErr;
+      }
+    } catch (err: any) {
+      const msg = getCustomError(err).message;
+      setFormError(msg);
+      message.error(msg);
+    } finally {
+      setSubmitLoading(false);
+    }
   };
 
   return (
@@ -132,7 +210,9 @@ export const Register: FC = () => {
                 Daftar Cepat dengan Google (Firebase)
               </Button>
               <Divider style={{ margin: "8px 0 16px", fontSize: 12, color: "#888" }}>
-                atau daftar akun langsung ke server
+                {firebase.isNativeApk && !firebase.apiConfigured
+                  ? "atau daftar dengan email ke Firebase"
+                  : "atau daftar dengan email"}
               </Divider>
             </>
           )}
@@ -255,7 +335,7 @@ export const Register: FC = () => {
               size="large"
               type="primary"
               htmlType="submit"
-              loading={isLoading}
+              loading={isLoading || submitLoading}
             >
               <UserAddOutlined />
               Daftar Sekarang

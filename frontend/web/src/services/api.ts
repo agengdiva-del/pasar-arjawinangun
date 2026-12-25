@@ -1,15 +1,7 @@
-import config from "../config/app";
+import { getApiBaseUrl } from "../config/app";
 import * as API from "../utils/api-helper";
 
-const { isProd } = config;
-
-const rawEndpoint = isProd
-  ? config.production.api_endpoint
-  : config.development.api_endpoint;
-
-const API_ENDPOINT = rawEndpoint
-  ? rawEndpoint.replace(/\/+$/, "").replace(/\/api$/, "")
-  : "";
+const API_ENDPOINT = getApiBaseUrl();
 
 const apiUrl = (path: string) =>
   `${API_ENDPOINT}${path}`.replace(/\/api\/api\//g, "/api/");
@@ -43,13 +35,17 @@ export const fetchProductDetails: any = (id: string) => {
 export const loginUser: any = ({ email, password }: any) => {
   const URL = `${API_ENDPOINT}/api/users/login`;
 
-  return API.post(URL, { email, password });
+  return API.post(URL, { email, password }, { timeout: 8000 });
 };
 
 export const syncFirebaseUserApi: any = (idToken: string, role?: string) => {
   const URL = `${API_ENDPOINT}/api/users/firebase-sync`;
 
-  return API.post(URL, { idToken, ...(role ? { role } : {}) });
+  return API.post(
+    URL,
+    { idToken, ...(role ? { role } : {}) },
+    { timeout: 6000 }
+  );
 };
 
 export const registerUser: any = ({
@@ -64,16 +60,20 @@ export const registerUser: any = ({
 }: any) => {
   const URL = `${API_ENDPOINT}/api/users`;
 
-  return API.post(URL, {
-    name,
-    email,
-    phone,
-    password,
-    role,
-    verificationMethod,
-    otpId,
-    otpCode,
-  });
+  return API.post(
+    URL,
+    {
+      name,
+      email,
+      phone,
+      password,
+      role,
+      verificationMethod,
+      otpId,
+      otpCode,
+    },
+    { timeout: 8000 }
+  );
 };
 
 export const fetchUserProfile: any = () => {

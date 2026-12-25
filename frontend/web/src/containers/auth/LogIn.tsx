@@ -5,10 +5,28 @@ import { Link, useHistory } from "react-router-dom";
 
 // UI Library
 import { Alert, Button, Divider, Form, Input, message } from "antd";
-import { GoogleOutlined, LockOutlined, LoginOutlined, UserOutlined } from "@ant-design/icons";
+import {
+  GoogleOutlined,
+  LockOutlined,
+  LoginOutlined,
+  UserOutlined,
+} from "@ant-design/icons";
 
 // Redux
-import { clearAuthError, loginAuthRequest } from "../../store/actions/actions";
+import {
+  clearAuthError,
+  clearUserProfile,
+  getUserProfileRequest,
+  loginAuthSuccess,
+} from "../../store/actions/actions";
+
+// Services & Utils
+import * as API from "../../services/api";
+import { shouldSkipBackendCalls } from "../../config/app";
+import {
+  getCustomError,
+  isBackendUnavailableError,
+} from "../../utils/api-helper";
 
 // Custom Hooks
 import { useAuth } from "../../hooks";
@@ -37,6 +55,7 @@ export const LogIn: FC = () => {
   const { authState } = useAuth();
   const firebase = useFirebase();
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [submitLoading, setSubmitLoading] = useState(false);
   const { errors, auth, isLoading } = authState;
 
   useEffect(() => {
@@ -56,29 +75,82 @@ export const LogIn: FC = () => {
     }
   }, [history, auth]);
 
-  const onFinish = ({ email, password }: submitProps) => {
+  const executeLogin = async (emailRaw: string, password: string) => {
+    const cleanEmail = emailRaw.trim().toLowerCase();
     setFormError(null);
-    dispatch(
-      loginAuthRequest({
-        email: email.trim().toLowerCase(),
-        password,
-      })
-    );
+    setSubmitLoading(true);
+    try {
+      if (shouldSkipBackendCalls()) {
+        if (!firebase.configured) {
+          throw new Error(
+            "Konfigurasi Firebase belum tersedia dan URL backend APK belum diatur."
+          );
+        }
+        await firebase.signInWithEmail(cleanEmail, password);
+        return;
+      }
+
+      try {
+        const res: any = await API.loginUser({ email: cleanEmail, password });
+        const data = res?.data;
+        if (
+          res?.status !== 200 ||
+          !data ||
+          typeof data !== "object" ||
+          !("token" in data)
+        ) {
+          throw new Error(
+            data?.message || data?.error || "Gagal masuk ke akun Anda."
+          );
+        }
+        dispatch(clearUserProfile());
+        dispatch(loginAuthSuccess(data));
+        dispatch(getUserProfileRequest());
+        return;
+      } catch (backendErr: any) {
+        if (
+          firebase.configured &&
+          isBackendUnavailableError(backendErr) &&
+          cleanEmail.includes("@")
+        ) {
+          message.info(
+            "Backend sedang tidak terjangkau — masuk langsung via Firebase Auth."
+          );
+          await firebase.signInWithEmail(cleanEmail, password);
+          return;
+        }
+        throw backendErr;
+      }
+    } catch (err: any) {
+      const msg = getCustomError(err).message;
+      setFormError(msg);
+      message.error(msg);
+    } finally {
+      setSubmitLoading(false);
+    }
+  };
+
+  const onFinish = ({ email, password }: submitProps) => {
+    executeLogin(email, password);
   };
 
   const loginDemo = (email: string) => {
-    setFormError(null);
     form.setFieldsValue({ email, password: "123456" });
-    dispatch(loginAuthRequest({ email, password: "123456" }));
+    executeLogin(email, "123456");
   };
 
   const handleGoogleLogin = async () => {
     setFormError(null);
     setGoogleLoading(true);
     try {
-      await firebase.signInWithGoogle();
+      const user = await firebase.signInWithGoogle();
+      if (user === null) {
+        message.info("Mengalihkan ke halaman login Google...");
+      }
     } catch (err: any) {
-      setFormError(err?.message || "Gagal masuk dengan akun Google.");
+      const msg = err?.message || "Gagal masuk dengan akun Google.";
+      setFormError(msg);
+      message.error(msg);
     } finally {
       setGoogleLoading(false);
     }
@@ -120,7 +192,9 @@ export const LogIn: FC = () => {
                 Masuk dengan Google (Firebase)
               </Button>
               <Divider style={{ margin: "8px 0 16px", fontSize: 12, color: "#888" }}>
-                atau masuk manual / demo lokal
+                {firebase.isNativeApk && !firebase.apiConfigured
+                  ? "atau masuk dengan email Firebase"
+                  : "atau masuk manual / demo lokal"}
               </Divider>
             </>
           )}
@@ -151,7 +225,7 @@ export const LogIn: FC = () => {
               type="primary"
               size="large"
               htmlType="submit"
-              loading={isLoading}
+              loading={isLoading || submitLoading}
               block
             >
               <LoginOutlined />
@@ -160,25 +234,27 @@ export const LogIn: FC = () => {
           </Form.Item>
         </Form>
 
-        <div className="demo-credentials-note">
-          <div style={{ fontWeight: 700, color: "#c2185b", marginBottom: 8 }}>
-            Demo Cepat 5 Peran (Klik langsung masuk · Sandi: 123456):
+        {(!firebase.isNativeApk || firebase.apiConfigured) && (
+          <div className="demo-credentials-note">
+            <div style={{ fontWeight: 700, color: "#c2185b", marginBottom: 8 }}>
+              Demo Cepat 5 Peran (Klik langsung masuk · Sandi: 123456):
+            </div>
+            <div className="demo-role-grid">
+              {DEMO_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.email}
+                  type="button"
+                  className="demo-role-btn"
+                  disabled={isLoading || submitLoading}
+                  onClick={() => loginDemo(acc.email)}
+                >
+                  <strong>{acc.label}</strong>
+                  <span>{acc.desc}</span>
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="demo-role-grid">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.email}
-                type="button"
-                className="demo-role-btn"
-                disabled={isLoading}
-                onClick={() => loginDemo(acc.email)}
-              >
-                <strong>{acc.label}</strong>
-                <span>{acc.desc}</span>
-              </button>
-            ))}
-          </div>
-        </div>
+        )}
       </div>
 
       <div className="option">
