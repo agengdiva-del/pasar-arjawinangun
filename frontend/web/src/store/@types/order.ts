@@ -14,6 +14,15 @@ export interface Order {
   _id: string;
   shippingAddress: ShippingAddress;
   shippingMode?: string;
+  deliveryMethod?: "pickup" | "delivery";
+  buyerName?: string;
+  buyerPhone?: string;
+  shopId?: string;
+  shopName?: string;
+  driverId?: string;
+  driverName?: string;
+  driverPhone?: string;
+  status?: string;
   paymentMethod: string;
   voucherCode?: string;
   discountAmount?: number;

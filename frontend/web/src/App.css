@@ -2588,3 +2588,344 @@
   padding: 2px 8px;
   border-radius: 3px;
 }
+
+/* Simplified Product Photo Uploader (< 1 MB) */
+.simple-photo-uploader {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  background: #fafafa;
+  border: 1px solid #ececec;
+  border-radius: 8px;
+}
+
+.simple-photo-preview {
+  width: 88px;
+  height: 88px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #e2e2e2;
+  background: #ffffff;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.simple-photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.simple-photo-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #888888;
+  text-align: center;
+  padding: 6px;
+}
+
+.simple-photo-empty .anticon {
+  font-size: 20px;
+  color: #e91e63;
+}
+
+.simple-photo-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.simple-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1px solid #e91e63;
+  background: #fff0f5;
+  color: #c2185b;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.simple-upload-btn:hover {
+  background: #fce4ec;
+}
+
+.simple-photo-meta {
+  font-size: 11.5px;
+  color: #666666;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modal-footer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* Polished Buka Toko Banner & Quick Bar */
+.seller-banner-title {
+  margin: 0;
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.seller-primary-cta {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+  color: #c2185b !important;
+  font-weight: 700 !important;
+  flex-shrink: 0;
+}
+
+.seller-primary-cta:hover {
+  background: #fff0f5 !important;
+  border-color: #fff0f5 !important;
+  color: #ad1457 !important;
+}
+
+.seller-quick-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px solid #ececec;
+  border-radius: 6px;
+}
+
+.seller-onboard-grid {
+  align-items: stretch;
+}
+
+.seller-onboard-info {
+  background: #fffafc;
+  border: 1px solid #f3dce5;
+}
+
+.seller-benefit-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.45;
+}
+
+.seller-benefit-list .anticon {
+  margin-right: 0;
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+/* Ambil Sendiri vs Dikirim Selector */
+.delivery-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.delivery-choice-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px solid #e5e5e5;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.delivery-choice-card:hover {
+  border-color: #f48fb1;
+}
+
+.delivery-choice-card.active {
+  border-color: #e91e63;
+  background: #fff5f8;
+}
+
+.delivery-choice-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: #fff0f5;
+  color: #c2185b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.delivery-choice-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.delivery-choice-copy strong {
+  color: #222222;
+  font-size: 13.5px;
+}
+
+.delivery-choice-copy span {
+  color: #666666;
+  font-size: 12px;
+}
+
+.delivery-choice-price {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #c2185b;
+  white-space: nowrap;
+}
+
+/* Simple Driver System */
+.driver-identity-card {
+  border-color: #f3dce5;
+  border-radius: 8px;
+}
+
+.driver-identity-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.driver-identity-label {
+  font-weight: 700;
+  color: #222222;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.driver-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.driver-task-card {
+  border-radius: 8px;
+  border-color: #ececec;
+}
+
+.driver-task-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.driver-task-meta {
+  font-size: 12.5px;
+  color: #666666;
+}
+
+.driver-task-fee {
+  color: #c2185b;
+  font-size: 13.5px;
+}
+
+.driver-route-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.driver-route-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #fafafa;
+  border: 1px solid #f0f0f0;
+  font-size: 13px;
+}
+
+.driver-route-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #c2185b;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.driver-route-sub {
+  font-size: 12px;
+  color: #666666;
+}
+
+.driver-task-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #f0f0f0;
+}
+
+.driver-cod-note {
+  font-size: 13px;
+  color: #444444;
+}
+
+.driver-task-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.driver-done-text {
+  color: #2e7d32;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 768px) {
+  .delivery-choice-grid,
+  .driver-route-grid {
+    grid-template-columns: 1fr;
+  }
+  .seller-primary-cta {
+    width: 100%;
+  }
+}

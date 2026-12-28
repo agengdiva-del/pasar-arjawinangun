@@ -15,19 +15,23 @@ import { useCart } from "../../hooks";
 
 const { Step } = Steps;
 
+export type DeliveryMethod = "pickup" | "delivery";
+
 export const Checkout: FC = () => {
   const [current, setCurrent] = useState(0);
   const [pointsToUse, setPointsToUse] = useState(0);
+  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>("delivery");
+  const [buyerPhone, setBuyerPhone] = useState("");
   const history = useHistory();
 
   const { cartState } = useCart();
 
   const next = () => {
-    setCurrent(current + 1);
+    setCurrent((prev) => prev + 1);
   };
 
   const prev = () => {
-    setCurrent(current - 1);
+    setCurrent((prev) => Math.max(0, prev - 1));
   };
 
   useEffect(() => {
@@ -37,9 +41,20 @@ export const Checkout: FC = () => {
   }, [cartState.totalItems, history]);
 
   const steps = [
-    { title: "Alamat Pengiriman", content: <Shipping next={next} /> },
     {
-      title: "Tukar Poin (COD)",
+      title: "Pengambilan / Alamat",
+      content: (
+        <Shipping
+          next={next}
+          deliveryMethod={deliveryMethod}
+          setDeliveryMethod={setDeliveryMethod}
+          buyerPhone={buyerPhone}
+          setBuyerPhone={setBuyerPhone}
+        />
+      ),
+    },
+    {
+      title: "Poin & COD",
       content: (
         <Payment
           prev={prev}
@@ -50,8 +65,17 @@ export const Checkout: FC = () => {
       ),
     },
     {
-      title: "Konfirmasi COD",
-      content: <PlaceOrder prev={prev} pointsToUse={pointsToUse} />,
+      title: "Konfirmasi",
+      content: (
+        <PlaceOrder
+          prev={prev}
+          pointsToUse={pointsToUse}
+          deliveryMethod={deliveryMethod}
+          setDeliveryMethod={setDeliveryMethod}
+          buyerPhone={buyerPhone}
+          setBuyerPhone={setBuyerPhone}
+        />
+      ),
     },
   ];
 
@@ -61,7 +85,7 @@ export const Checkout: FC = () => {
         <PageHeader
           style={{ padding: "0 0 16px" }}
           onBack={() => history.push("/cart")}
-          title="Checkout Pasar Arjawinangun"
+          title="Checkout"
         />
         <Steps current={current} style={{ marginBottom: 24 }}>
           {steps.map((item) => (

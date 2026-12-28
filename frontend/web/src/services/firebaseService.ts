@@ -71,6 +71,7 @@ export const VALID_COURIER_STAGES = [
   "diambil_toko",
   "diantar",
   "sudah_sampai",
+  "terkirim",
   "dibayar",
 ] as const;
 
@@ -696,7 +697,7 @@ export async function saveFirebaseProduct(payload: {
   description: string;
   image?: string;
   price: number;
-  count: number;
+  count?: number;
 }): Promise<Product> {
   if (!db || !auth?.currentUser) {
     throw new Error("Silakan login dengan akun Firebase terlebih dahulu.");
@@ -705,22 +706,30 @@ export async function saveFirebaseProduct(payload: {
   const productId = sanitizeId(payload.id || `prod-${Date.now()}`);
   const shopId = sanitizeId(payload.shopId || `shop-${uid.slice(0, 12)}`);
   const path = `products/${productId}`;
+  const cleanShopName = clampStr(payload.shopName, 60, "Toko Pasar");
   const cleanName = clampStr(payload.name, 150, "Produk Lokal");
-  const cleanBrand = clampStr(payload.brand, 80, "UMKM Arjawinangun");
+  const cleanBrand = clampStr(payload.brand, 80, cleanShopName || "UMKM Lokal");
   const cleanCategory = clampStr(payload.category, 80, "Kebutuhan Harian");
   const cleanDesc = clampStr(payload.description, 1500, "Produk segar Pasar Arjawinangun.");
   const rawImg = String(payload.image || "").trim();
+  const isSafeDataImage =
+    /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(rawImg) &&
+    rawImg.length <= 245000;
+  const isSafePathOrUrl =
+    (rawImg.startsWith("/images/") || /^https?:\/\//i.test(rawImg)) &&
+    rawImg.length <= 500;
   const safeImage =
-    rawImg && rawImg.length <= 500 && !rawImg.startsWith("data:")
+    isSafeDataImage || isSafePathOrUrl
       ? rawImg
       : getFallbackImage(cleanCategory);
   const cleanPrice = clampNum(payload.price, 100, 1000000000, 10000);
-  const cleanCount = Math.floor(clampNum(payload.count, 0, 100000, 10));
+  const cleanCount = Math.floor(
+    clampNum(payload.count === undefined ? 99 : payload.count, 0, 100000, 99)
+  );
   const cleanShopType =
     payload.shopType && isAllowedShopType(payload.shopType)
       ? payload.shopType
       : "UMKM Lokal";
-  const cleanShopName = clampStr(payload.shopName, 60, "Toko Pasar");
 
   try {
     const shopRef = doc(db, "shops", shopId);
@@ -915,6 +924,11 @@ export async function createFirebaseCodOrder(payload: {
   totalItems: number;
   shippingCity?: string;
   shippingAddressText?: string;
+  deliveryMethod?: "pickup" | "delivery";
+  buyerPhone?: string;
+  shopId?: string;
+  shopName?: string;
+  pickupLocation?: string;
 }): Promise<any> {
   if (!db || !auth?.currentUser) {
     throw new Error("Silakan login dengan akun Firebase terlebih dahulu.");
@@ -922,20 +936,52 @@ export async function createFirebaseCodOrder(payload: {
   const uid = auth.currentUser.uid;
   const orderId = sanitizeId(payload.id);
   const path = `orders/${orderId}`;
-  const orderDoc = {
+  const deliveryMethod: "pickup" | "delivery" =
+    payload.deliveryMethod === "pickup" ? "pickup" : "delivery";
+  const cleanBuyerName = clampStr(
+    auth.currentUser.displayName || "Pembeli",
+    100,
+    "Pembeli"
+  );
+  const cleanBuyerPhone = clampStr(payload.buyerPhone, 32, "");
+  const cleanShopName = clampStr(
+    payload.shopName,
+    80,
+    "Toko Pasar Arjawinangun"
+  );
+  const cleanShopId = payload.shopId ? sanitizeId(payload.shopId) : "";
+  const cleanAddress = clampStr(
+    payload.shippingAddressText,
+    300,
+    deliveryMethod === "pickup"
+      ? "Ambil langsung di toko"
+      : "Arjawinangun"
+  );
+  const cleanCity = clampStr(payload.shippingCity, 80, "Arjawinangun");
+  const cleanTotal = clampNum(payload.totalPrice, 0, 1000000000, 0);
+  const cleanShipping =
+    deliveryMethod === "pickup"
+      ? 0
+      : clampNum(payload.shippingPrice, 0, 10000000, 10000);
+
+  const orderDoc: Record<string, any> = {
     id: orderId,
     buyerId: uid,
-    buyerName: clampStr(auth.currentUser.displayName || "Pembeli", 100, "Pembeli"),
+    buyerName: cleanBuyerName,
+    ...(cleanBuyerPhone ? { buyerPhone: cleanBuyerPhone } : {}),
+    ...(cleanShopId ? { shopId: cleanShopId } : {}),
+    shopName: cleanShopName,
     paymentMethod: "COD (Bayar di Tempat)",
+    deliveryMethod,
     itemsPrice: clampNum(payload.itemsPrice, 0, 1000000000, 0),
-    shippingPrice: clampNum(payload.shippingPrice, 0, 10000000, 0),
+    shippingPrice: cleanShipping,
     discountAmount: clampNum(payload.discountAmount, 0, 100000000, 0),
     pointsUsed: Math.floor(clampNum(payload.pointsUsed, 0, 1000000, 0)),
     pointsDiscount: clampNum(payload.pointsDiscount, 0, 100000000, 0),
-    totalPrice: clampNum(payload.totalPrice, 0, 1000000000, 0),
+    totalPrice: cleanTotal,
     totalItems: Math.max(1, Math.floor(clampNum(payload.totalItems, 1, 10000, 1))),
-    shippingCity: clampStr(payload.shippingCity, 80, "Arjawinangun"),
-    shippingAddressText: clampStr(payload.shippingAddressText, 300, "Arjawinangun"),
+    shippingCity: cleanCity,
+    shippingAddressText: cleanAddress,
     status: "menunggu",
     isPaid: false,
     isDelivered: false,
@@ -944,9 +990,39 @@ export async function createFirebaseCodOrder(payload: {
   };
   try {
     await setDoc(doc(db, "orders", orderId), orderDoc);
+
+    // Otomatis buat tugas pengantar di koleksi deliveries jika pembeli memilih Dikirim
+    if (deliveryMethod === "delivery") {
+      try {
+        await setDoc(doc(db, "deliveries", orderId), {
+          id: orderId,
+          orderId,
+          buyerId: uid,
+          buyerName: cleanBuyerName,
+          ...(cleanBuyerPhone ? { buyerPhone: cleanBuyerPhone } : {}),
+          shopName: cleanShopName,
+          courierId: "unassigned",
+          pickupLocation: clampStr(
+            payload.pickupLocation || `${cleanShopName}, Pasar Arjawinangun`,
+            200,
+            "Pasar Arjawinangun"
+          ),
+          dropoffAddress: cleanAddress,
+          fee: cleanShipping,
+          codAmount: cleanTotal,
+          status: "siap_ambil",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (delivErr) {
+        console.warn("Auto delivery task creation warning:", delivErr);
+      }
+    }
+
     return {
       _id: orderId,
       ...orderDoc,
+      shippingMode: deliveryMethod === "pickup" ? "pickup" : "delivery",
       orderItems: [],
       shippingAddress: {
         address: orderDoc.shippingAddressText,
@@ -1031,7 +1107,163 @@ export async function updateFirebaseUserProfileDoc(payload: {
   }
 }
 
-// ---- Kurir 6 Tahap ----
+// ---- Sistem Driver Sederhana (Ambil -> Antar -> Terkirim) ----
+export async function fetchFirebaseDriverDeliveries(): Promise<any[]> {
+  if (!db || !auth?.currentUser) return [];
+  const uid = auth.currentUser.uid;
+  const map = new Map<string, any>();
+
+  try {
+    const [openSnap, mineSnap] = await Promise.all([
+      getDocs(
+        query(
+          collection(db, "deliveries"),
+          where("courierId", "==", "unassigned"),
+          limit(30)
+        )
+      ),
+      getDocs(
+        query(
+          collection(db, "deliveries"),
+          where("courierId", "==", uid),
+          limit(30)
+        )
+      ),
+    ]);
+    openSnap.docs.forEach((d) => map.set(d.id, { _id: d.id, ...d.data() }));
+    mineSnap.docs.forEach((d) => map.set(d.id, { _id: d.id, ...d.data() }));
+  } catch (err) {
+    console.warn("Firestore driver deliveries read failed:", err);
+  }
+
+  return Array.from(map.values()).sort((a, b) => {
+    const ta = a.updatedAt?.toMillis ? a.updatedAt.toMillis() : 0;
+    const tb = b.updatedAt?.toMillis ? b.updatedAt.toMillis() : 0;
+    return tb - ta;
+  });
+}
+
+export async function claimFirebaseDeliveryTask(
+  deliveryId: string,
+  driverName: string,
+  driverPhone?: string
+): Promise<boolean> {
+  if (!db || !auth?.currentUser) {
+    throw new Error("Silakan login terlebih dahulu sebagai pengantar.");
+  }
+  const uid = auth.currentUser.uid;
+  const id = sanitizeId(deliveryId);
+  const cleanName = clampStr(
+    driverName || auth.currentUser.displayName || "Pengantar Lokal",
+    100,
+    "Pengantar Lokal"
+  );
+  const cleanPhone = clampStr(driverPhone, 32, "");
+  const path = `deliveries/${id}`;
+  try {
+    const delivRef = doc(db, "deliveries", id);
+    await updateDoc(delivRef, {
+      courierId: uid,
+      courierName: cleanName,
+      ...(cleanPhone ? { courierPhone: cleanPhone } : {}),
+      status: "diantar",
+      proofNote: `Diambil oleh ${cleanName}`,
+      updatedAt: serverTimestamp(),
+    });
+    // Sinkronkan juga status & driver di dokumen orders/{id}
+    try {
+      await updateDoc(doc(db, "orders", id), {
+        driverId: uid,
+        driverName: cleanName,
+        ...(cleanPhone ? { driverPhone: cleanPhone } : {}),
+        status: "diantar",
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // Non-fatal bila order berbeda id atau sudah diupdate
+    }
+    return true;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function markFirebaseDeliveryCompleted(
+  deliveryId: string,
+  orderId?: string,
+  proofNote?: string
+): Promise<boolean> {
+  if (!db || !auth?.currentUser) {
+    throw new Error("Silakan login terlebih dahulu.");
+  }
+  const uid = auth.currentUser.uid;
+  const id = sanitizeId(deliveryId);
+  const cleanOrderId = sanitizeId(orderId || deliveryId);
+  const note = clampStr(
+    proofNote || "Pesanan sudah diterima pembeli (Terkirim).",
+    300
+  );
+  try {
+    await updateDoc(doc(db, "deliveries", id), {
+      status: "terkirim",
+      proofNote: note,
+      updatedAt: serverTimestamp(),
+    });
+    try {
+      await updateDoc(doc(db, "orders", cleanOrderId), {
+        driverId: uid,
+        status: "selesai",
+        isDelivered: true,
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // Non-fatal
+    }
+    return true;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `deliveries/${id}`);
+  }
+}
+
+export async function fetchFirebaseDeliveryOrders(): Promise<any[]> {
+  if (!db || !auth?.currentUser) return [];
+  try {
+    const q = query(
+      collection(db, "orders"),
+      where("deliveryMethod", "==", "delivery"),
+      limit(30)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data() || {};
+      return {
+        _id: d.id,
+        ...data,
+        createdAt: data.createdAt?.toDate
+          ? data.createdAt.toDate().toISOString()
+          : data.createdAt || "",
+      };
+    });
+  } catch (err) {
+    console.warn("Firestore delivery orders read failed:", err);
+    return [];
+  }
+}
+
+export async function fetchFirebaseDeliveryByOrderId(
+  orderId: string
+): Promise<any | null> {
+  if (!db || !auth?.currentUser || !orderId) return null;
+  const cleanId = sanitizeId(orderId);
+  try {
+    const snap = await getDoc(doc(db, "deliveries", cleanId));
+    if (!snap.exists()) return null;
+    return { _id: snap.id, ...snap.data() };
+  } catch {
+    return null;
+  }
+}
+
 export async function advanceFirebaseDeliveryStatus(
   deliveryId: string,
   nextStatus: CourierStage,
@@ -1049,6 +1281,17 @@ export async function advanceFirebaseDeliveryStatus(
       ...(proofNote ? { proofNote: clampStr(proofNote, 300) } : {}),
       updatedAt: serverTimestamp(),
     });
+    if (nextStatus === "terkirim" || nextStatus === "dibayar") {
+      try {
+        await updateDoc(doc(db, "orders", id), {
+          status: "selesai",
+          isDelivered: true,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Non-fatal
+      }
+    }
     return true;
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);

@@ -69,11 +69,18 @@ service cloud.firestore {
     }
 
     function isValidDeliveryTransition(prev, next) {
-      return (prev == 'siap_ambil' && next == 'menuju_toko') ||
-        (prev == 'menuju_toko' && next == 'diambil_toko') ||
-        (prev == 'diambil_toko' && next == 'diantar') ||
-        (prev == 'diantar' && next == 'sudah_sampai') ||
-        (prev == 'sudah_sampai' && next == 'dibayar');
+      return (prev == 'siap_ambil' && next in ['menuju_toko', 'diantar', 'terkirim']) ||
+        (prev == 'menuju_toko' && next in ['diambil_toko', 'diantar', 'terkirim']) ||
+        (prev == 'diambil_toko' && next in ['diantar', 'terkirim']) ||
+        (prev == 'diantar' && next in ['sudah_sampai', 'terkirim', 'dibayar']) ||
+        (prev == 'sudah_sampai' && next in ['terkirim', 'dibayar']) ||
+        (prev == 'terkirim' && next == 'dibayar');
+    }
+
+    function isValidOrderDriverTransition(prev, next) {
+      return (prev == 'menunggu' && next in ['diproses', 'diantar', 'selesai']) ||
+        (prev == 'diproses' && next in ['diantar', 'selesai']) ||
+        (prev == 'diantar' && next == 'selesai');
     }
 
     // ---- Entity Validation Blueprints ----
@@ -132,7 +139,7 @@ service cloud.firestore {
         isValidOptionalString(data, 'brand', 80) &&
         data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
         data.description is string && data.description.size() >= 1 && data.description.size() <= 1500 &&
-        isValidOptionalString(data, 'image', 500) &&
+        isValidOptionalString(data, 'image', 250000) &&
         data.price is number && data.price > 0 && data.price <= 1000000000 &&
         (!('originalPrice' in data) || (data.originalPrice is number && data.originalPrice > 0)) &&
         data.count is number && data.count >= 0 &&
@@ -161,11 +168,18 @@ service cloud.firestore {
 
     function isValidOrder(data) {
       return data.keys().hasAll(['id', 'buyerId', 'paymentMethod', 'itemsPrice', 'shippingPrice', 'totalPrice', 'totalItems', 'status', 'isPaid', 'isDelivered', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'buyerId', 'buyerName', 'paymentMethod', 'itemsPrice', 'shippingPrice', 'discountAmount', 'pointsUsed', 'pointsDiscount', 'totalPrice', 'totalItems', 'shippingCity', 'shippingAddressText', 'status', 'isPaid', 'isDelivered', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'buyerId', 'buyerName', 'buyerPhone', 'shopId', 'shopName', 'paymentMethod', 'deliveryMethod', 'driverId', 'driverName', 'driverPhone', 'itemsPrice', 'shippingPrice', 'discountAmount', 'pointsUsed', 'pointsDiscount', 'totalPrice', 'totalItems', 'shippingCity', 'shippingAddressText', 'status', 'isPaid', 'isDelivered', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidId(data.buyerId) &&
         isValidOptionalString(data, 'buyerName', 100) &&
+        isValidOptionalString(data, 'buyerPhone', 32) &&
+        isValidOptionalString(data, 'shopId', 128) &&
+        isValidOptionalString(data, 'shopName', 80) &&
         data.paymentMethod == 'COD (Bayar di Tempat)' &&
+        (!('deliveryMethod' in data) || data.deliveryMethod in ['pickup', 'delivery']) &&
+        isValidOptionalString(data, 'driverId', 128) &&
+        isValidOptionalString(data, 'driverName', 100) &&
+        isValidOptionalString(data, 'driverPhone', 32) &&
         data.itemsPrice is number && data.itemsPrice >= 0 &&
         data.shippingPrice is number && data.shippingPrice >= 0 &&
         (!('discountAmount' in data) || (data.discountAmount is number && data.discountAmount >= 0)) &&
@@ -184,16 +198,21 @@ service cloud.firestore {
 
     function isValidDelivery(data) {
       return data.keys().hasAll(['id', 'orderId', 'buyerId', 'courierId', 'pickupLocation', 'dropoffAddress', 'fee', 'status', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'orderId', 'buyerId', 'courierId', 'courierName', 'pickupLocation', 'dropoffAddress', 'fee', 'status', 'proofNote', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'orderId', 'buyerId', 'buyerName', 'buyerPhone', 'shopName', 'courierId', 'courierName', 'courierPhone', 'pickupLocation', 'dropoffAddress', 'fee', 'codAmount', 'status', 'proofNote', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidId(data.orderId) &&
         isValidId(data.buyerId) &&
-        isValidId(data.courierId) &&
+        isValidOptionalString(data, 'buyerName', 100) &&
+        isValidOptionalString(data, 'buyerPhone', 32) &&
+        isValidOptionalString(data, 'shopName', 80) &&
+        (data.courierId == 'unassigned' || isValidId(data.courierId)) &&
         isValidOptionalString(data, 'courierName', 100) &&
+        isValidOptionalString(data, 'courierPhone', 32) &&
         data.pickupLocation is string && data.pickupLocation.size() >= 1 && data.pickupLocation.size() <= 200 &&
         data.dropoffAddress is string && data.dropoffAddress.size() >= 1 && data.dropoffAddress.size() <= 300 &&
         data.fee is number && data.fee >= 0 &&
-        data.status in ['siap_ambil', 'menuju_toko', 'diambil_toko', 'diantar', 'sudah_sampai', 'dibayar'] &&
+        (!('codAmount' in data) || (data.codAmount is number && data.codAmount >= 0)) &&
+        data.status in ['siap_ambil', 'menuju_toko', 'diambil_toko', 'diantar', 'sudah_sampai', 'terkirim', 'dibayar'] &&
         isValidOptionalString(data, 'proofNote', 300) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -357,8 +376,17 @@ service cloud.firestore {
     }
 
     match /orders/{orderId} {
-      allow get: if isValidId(orderId) && isSignedIn() && (isOwner(existing().buyerId) || isAdmin());
-      allow list: if isSignedIn() && (resource.data.buyerId == request.auth.uid || isAdmin());
+      allow get: if isValidId(orderId) && isSignedIn() && (
+        isOwner(existing().buyerId) ||
+        isAdmin() ||
+        existing().deliveryMethod == 'delivery' ||
+        (existing().deliveryMethod == 'pickup' && existing().status != 'dibatalkan')
+      );
+      allow list: if isSignedIn() && (
+        resource.data.buyerId == request.auth.uid ||
+        resource.data.deliveryMethod == 'delivery' ||
+        isAdmin()
+      );
       allow create: if isValidId(orderId) &&
         isSignedIn() &&
         isValidOrder(incoming()) &&
@@ -382,6 +410,18 @@ service cloud.firestore {
             isOwner(existing().buyerId) &&
             incoming().status == 'dibatalkan' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          (
+            existing().deliveryMethod == 'delivery' &&
+            isValidOrderDriverTransition(existing().status, incoming().status) &&
+            (
+              !('driverId' in existing()) ||
+              existing().driverId == '' ||
+              existing().driverId == 'unassigned' ||
+              isOwner(existing().driverId)
+            ) &&
+            incoming().driverId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['driverId', 'driverName', 'driverPhone', 'status', 'isDelivered', 'updatedAt'])
           )
         );
       allow delete: if isValidId(orderId) && isAdmin();
@@ -389,17 +429,19 @@ service cloud.firestore {
 
     match /deliveries/{deliveryId} {
       allow get: if isValidId(deliveryId) && isSignedIn() && (
+        existing().courierId == 'unassigned' ||
         isOwner(existing().courierId) ||
         isOwner(existing().buyerId) ||
         isAdmin()
       );
       allow list: if isSignedIn() && (
+        resource.data.courierId == 'unassigned' ||
         resource.data.courierId == request.auth.uid ||
         resource.data.buyerId == request.auth.uid ||
         isAdmin()
       );
       allow create: if isValidId(deliveryId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isValidDelivery(incoming()) &&
         incoming().id == deliveryId &&
         incoming().buyerId == request.auth.uid &&
@@ -409,20 +451,27 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/orders/$(incoming().orderId)) &&
         get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.buyerId == request.auth.uid;
       allow update: if isValidId(deliveryId) &&
-        isVerifiedUser() &&
+        isSignedIn() &&
         isValidDelivery(incoming()) &&
         incoming().id == existing().id &&
         incoming().orderId == existing().orderId &&
         incoming().buyerId == existing().buyerId &&
-        incoming().courierId == existing().courierId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
           isAdmin() ||
           (
+            existing().status == 'siap_ambil' &&
+            existing().courierId == 'unassigned' &&
+            incoming().courierId == request.auth.uid &&
+            incoming().status in ['siap_ambil', 'diantar', 'menuju_toko'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['courierId', 'courierName', 'courierPhone', 'status', 'proofNote', 'updatedAt'])
+          ) ||
+          (
             existing().status != 'dibayar' &&
+            existing().courierId == incoming().courierId &&
             isOwner(existing().courierId) &&
             isValidDeliveryTransition(existing().status, incoming().status) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'proofNote', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'courierName', 'courierPhone', 'proofNote', 'updatedAt'])
           )
         );
       allow delete: if isValidId(deliveryId) && isAdmin();

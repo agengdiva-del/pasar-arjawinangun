@@ -205,7 +205,7 @@
         },
         "image": {
           "type": "string",
-          "maxLength": 500
+          "maxLength": 250000
         },
         "price": {
           "type": "number"
@@ -317,9 +317,37 @@
           "type": "string",
           "maxLength": 100
         },
+        "buyerPhone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "shopId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 80
+        },
         "paymentMethod": {
           "type": "string",
           "enum": ["COD (Bayar di Tempat)"]
+        },
+        "deliveryMethod": {
+          "type": "string",
+          "enum": ["pickup", "delivery"]
+        },
+        "driverId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "driverName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "driverPhone": {
+          "type": "string",
+          "maxLength": 32
         },
         "itemsPrice": {
           "type": "number"
@@ -373,7 +401,7 @@
     },
     "Delivery": {
       "title": "Delivery",
-      "description": "6-stage local courier delivery task (siap_ambil -> menuju_toko -> diambil_toko -> diantar -> sudah_sampai -> dibayar).",
+      "description": "Local driver delivery task (siap_ambil -> diantar -> terkirim / dibayar).",
       "type": "object",
       "properties": {
         "id": {
@@ -394,6 +422,18 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
+        "buyerName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "buyerPhone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 80
+        },
         "courierId": {
           "type": "string",
           "minLength": 1,
@@ -403,6 +443,10 @@
         "courierName": {
           "type": "string",
           "maxLength": 100
+        },
+        "courierPhone": {
+          "type": "string",
+          "maxLength": 32
         },
         "pickupLocation": {
           "type": "string",
@@ -415,9 +459,12 @@
         "fee": {
           "type": "number"
         },
+        "codAmount": {
+          "type": "number"
+        },
         "status": {
           "type": "string",
-          "enum": ["siap_ambil", "menuju_toko", "diambil_toko", "diantar", "sudah_sampai", "dibayar"]
+          "enum": ["siap_ambil", "menuju_toko", "diambil_toko", "diantar", "sudah_sampai", "terkirim", "dibayar"]
         },
         "proofNote": {
           "type": "string",

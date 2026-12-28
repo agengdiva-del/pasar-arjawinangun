@@ -1,10 +1,11 @@
 // React
-import { FC, useEffect, useMemo, useState } from "react";
+import { FC, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import { useHistory } from "react-router-dom";
 
 // UI Library
 import {
+  Alert,
   Button,
   Card,
   Col,
@@ -12,15 +13,15 @@ import {
   Divider,
   Input,
   PageHeader,
-  Radio,
   Row,
-  Tag,
   message,
 } from "antd";
 import {
   ArrowLeftOutlined,
+  CarOutlined,
   CheckCircleOutlined,
-  StarOutlined,
+  PhoneOutlined,
+  ShopOutlined,
   TagOutlined,
 } from "@ant-design/icons";
 
@@ -49,24 +50,29 @@ import {
   getFriendlyFirestoreError,
   isOfflineFirestoreError,
 } from "../../services/firebaseService";
+import type { DeliveryMethod } from "./Checkout";
 
 const COD_PAYMENT_METHOD = "COD (Bayar di Tempat)";
 const POINT_VALUE_IDR = 100;
+const FLAT_DELIVERY_FEE = 10000;
 
 type Props = {
   prev: () => void;
   pointsToUse?: number;
+  deliveryMethod: DeliveryMethod;
+  setDeliveryMethod: (val: DeliveryMethod) => void;
+  buyerPhone: string;
+  setBuyerPhone: (val: string) => void;
 };
 
-const SHIPPING_MODES = [
-  { value: "scheduled", label: "Terjadwal (Hemat)", base: 8000, extra: 3000 },
-  { value: "instant", label: "Kurir Instan (1-2 Jam)", base: 12000, extra: 4000 },
-  { value: "combined", label: "Gabungan Multitoko", base: 8000, extra: 2000 },
-  { value: "heavy", label: "Barang Besar (Pickup L300)", base: 25000, extra: 8000 },
-  { value: "pickup", label: "Ambil Langsung di Kios", base: 0, extra: 0 },
-];
-
-export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
+export const PlaceOrder: FC<Props> = ({
+  prev,
+  pointsToUse = 0,
+  deliveryMethod,
+  setDeliveryMethod,
+  buyerPhone,
+  setBuyerPhone,
+}: Props) => {
   const dispatch = useDispatch();
   const history = useHistory();
 
@@ -77,7 +83,6 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
   const { success, errors, orders } = orderState;
   const firebase = useFirebase();
 
-  const [shippingMode, setShippingMode] = useState("scheduled");
   const [availablePoints, setAvailablePoints] = useState<number>(0);
   const [voucherInput, setVoucherInput] = useState("");
   const [appliedVoucher, setAppliedVoucher] = useState<{
@@ -105,19 +110,18 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
     };
   }, []);
 
-  const shopCount = useMemo(() => {
+  const primaryShop = useMemo(() => {
     const safeList = Array.isArray(cartList) ? cartList : [];
-    const set = new Set(safeList.map((i) => i.shopId || i.shopName || "shop-01"));
-    return Math.max(1, set.size);
+    const first = safeList[0];
+    return {
+      shopId: first?.shopId || "",
+      shopName: first?.shopName || "Toko Pasar Arjawinangun",
+    };
   }, [cartList]);
 
+  const isPickup = deliveryMethod === "pickup";
   const itemsPrice = Number(price?.itemsPrice || 0);
-  const modeMeta =
-    SHIPPING_MODES.find((m) => m.value === shippingMode) || SHIPPING_MODES[0];
-  const computedShipping =
-    modeMeta.value === "pickup"
-      ? 0
-      : modeMeta.base + (shopCount - 1) * modeMeta.extra;
+  const computedShipping = isPickup ? 0 : FLAT_DELIVERY_FEE;
   const discount = appliedVoucher ? appliedVoucher.discount : 0;
   const amountBeforePoints = Math.max(0, itemsPrice + computedShipping - discount);
   const maxPointsByTotal = Math.floor(amountBeforePoints / POINT_VALUE_IDR);
@@ -127,6 +131,53 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
   );
   const pointsDiscount = effectivePointsUsed * POINT_VALUE_IDR;
   const finalTotal = Math.max(0, amountBeforePoints - pointsDiscount);
+
+  const formattedAddress = useMemo(
+    () =>
+      isPickup
+        ? shippingAddress?.address || "Ambil langsung di toko"
+        : [
+            shippingAddress?.address,
+            shippingAddress?.city,
+            shippingAddress?.state,
+            shippingAddress?.pincode,
+          ]
+            .filter(Boolean)
+            .join(", "),
+    [isPickup, shippingAddress]
+  );
+
+  // Keep latest order snapshot in a ref so the success effect stays clean with zero missing deps
+  const latestOrderPayloadRef = useRef({
+    itemsPrice,
+    computedShipping,
+    discount,
+    effectivePointsUsed,
+    pointsDiscount,
+    finalTotal,
+    totalItems,
+    shippingCity: shippingAddress?.city || "Arjawinangun",
+    formattedAddress,
+    deliveryMethod,
+    buyerPhone,
+    shopId: primaryShop.shopId,
+    shopName: primaryShop.shopName,
+  });
+  latestOrderPayloadRef.current = {
+    itemsPrice,
+    computedShipping,
+    discount,
+    effectivePointsUsed,
+    pointsDiscount,
+    finalTotal,
+    totalItems,
+    shippingCity: shippingAddress?.city || "Arjawinangun",
+    formattedAddress,
+    deliveryMethod,
+    buyerPhone,
+    shopId: primaryShop.shopId,
+    shopName: primaryShop.shopName,
+  };
 
   const handleApplyVoucher = async () => {
     const code = voucherInput.trim().toUpperCase();
@@ -138,18 +189,16 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
       if (code === "PASAR10") {
         const disc = Math.min(20000, Math.round(itemsPrice * 0.1));
         setAppliedVoucher({ code, discount: disc });
-        message.success(`Voucher ${code} aktif! Hemat ${formatRupiah(disc)}.`);
-      } else if (code === "ONGKIRGRATIS") {
+        message.success(`Voucher ${code} aktif. Hemat ${formatRupiah(disc)}.`);
+      } else if (code === "ONGKIRGRATIS" && !isPickup) {
         setAppliedVoucher({ code, discount: computedShipping });
-        message.success(`Voucher ${code} aktif! Gratis ongkir kurir.`);
+        message.success(`Voucher ${code} aktif. Gratis ongkir pengantar.`);
       } else if (code === "HEMAT15K" && itemsPrice >= 50000) {
         setAppliedVoucher({ code, discount: 15000 });
-        message.success(`Voucher ${code} aktif! Hemat Rp 15.000.`);
+        message.success(`Voucher ${code} aktif. Hemat Rp 15.000.`);
       } else {
         setAppliedVoucher(null);
-        message.info(
-          "Kode voucher tidak berlaku. Coba PASAR10, ONGKIRGRATIS, atau HEMAT15K (min. belanja Rp 50.000)."
-        );
+        message.info("Kode tidak berlaku. Coba PASAR10, ONGKIRGRATIS, atau HEMAT15K.");
       }
       return;
     }
@@ -164,7 +213,7 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
         code: res.data.code,
         discount: Number(res.data.discount || 0),
       });
-      message.success(res.data.message || `Voucher ${code} aktif!`);
+      message.success(res.data.message || `Voucher ${code} aktif.`);
     } catch (err: any) {
       setAppliedVoucher(null);
       message.error(getCustomError(err).message);
@@ -174,11 +223,19 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
   };
 
   const placeOrder = async () => {
+    if (!isPickup && !shippingAddress?.address?.trim()) {
+      message.warning("Isi alamat lengkap terlebih dahulu untuk pengiriman.");
+      prev();
+      return;
+    }
+    if (!isPickup && !buyerPhone.trim()) {
+      message.warning("Isi nomor WhatsApp agar pengantar bisa menghubungi Anda.");
+      return;
+    }
+
     if (shouldSkipBackendCalls()) {
       if (!firebase.firebaseUser) {
-        message.info(
-          "Silakan masuk dengan akun Google atau Email terlebih dahulu untuk membuat pesanan COD."
-        );
+        message.info("Silakan masuk terlebih dahulu untuk membuat pesanan COD.");
         history.push("/login");
         return;
       }
@@ -194,17 +251,18 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
           totalPrice: finalTotal,
           totalItems,
           shippingCity: shippingAddress?.city || "Arjawinangun",
-          shippingAddressText: [
-            shippingAddress?.address,
-            shippingAddress?.city,
-            shippingAddress?.state,
-            shippingAddress?.pincode,
-          ]
-            .filter(Boolean)
-            .join(", "),
+          shippingAddressText: formattedAddress,
+          deliveryMethod,
+          buyerPhone: buyerPhone.trim(),
+          shopId: primaryShop.shopId,
+          shopName: primaryShop.shopName,
         });
         dispatch(emptyCart());
-        message.success("Pesanan COD berhasil dibuat dan tersimpan di Firestore!");
+        message.success(
+          isPickup
+            ? "Pesanan dibuat! Silakan ambil langsung di toko."
+            : "Pesanan dibuat! Menunggu pengantar mengambil pesanan."
+        );
         history.push(`/orders/${created._id}`);
       } catch (err: any) {
         const msg = getFriendlyFirestoreError(
@@ -235,7 +293,9 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
         shippingAddress,
         paymentMethod: COD_PAYMENT_METHOD,
         pointsToUse: effectivePointsUsed,
-        shippingMode,
+        shippingMode: isPickup ? "pickup" : "delivery",
+        deliveryMethod,
+        buyerPhone: buyerPhone.trim(),
         voucherCode: appliedVoucher?.code,
         idempotencyKey,
         itemsPrice,
@@ -249,7 +309,7 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
 
   useEffect(() => {
     if (success) {
-      message.success("Pesanan multitoko berhasil dibuat!");
+      message.success("Pesanan COD berhasil dibuat!");
       dispatch(resetOrder());
       dispatch(emptyCart());
       const createdOrder =
@@ -257,24 +317,22 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
           ? orders[orders.length - 1]
           : null;
       if (createdOrder?._id) {
+        const snap = latestOrderPayloadRef.current;
         createFirebaseCodOrder({
           id: createdOrder._id,
-          itemsPrice,
-          shippingPrice: computedShipping,
-          discountAmount: discount,
-          pointsUsed: effectivePointsUsed,
-          pointsDiscount,
-          totalPrice: finalTotal,
-          totalItems,
-          shippingCity: shippingAddress?.city || "Arjawinangun",
-          shippingAddressText: [
-            shippingAddress?.address,
-            shippingAddress?.city,
-            shippingAddress?.state,
-            shippingAddress?.pincode,
-          ]
-            .filter(Boolean)
-            .join(", "),
+          itemsPrice: snap.itemsPrice,
+          shippingPrice: snap.computedShipping,
+          discountAmount: snap.discount,
+          pointsUsed: snap.effectivePointsUsed,
+          pointsDiscount: snap.pointsDiscount,
+          totalPrice: snap.finalTotal,
+          totalItems: snap.totalItems,
+          shippingCity: snap.shippingCity,
+          shippingAddressText: snap.formattedAddress,
+          deliveryMethod: snap.deliveryMethod,
+          buyerPhone: snap.buyerPhone.trim(),
+          shopId: snap.shopId,
+          shopName: snap.shopName,
         }).catch(() => undefined);
         history.push(`/orders/${createdOrder._id}`);
       } else {
@@ -295,65 +353,109 @@ export const PlaceOrder: FC<Props> = ({ prev, pointsToUse = 0 }: Props) => {
     <Card>
       <PageHeader
         style={{ padding: "0 0 12px" }}
-        title="Ringkasan Pesanan Multitoko"
-        tags={<Tag color="magenta">{shopCount} Toko · Siap Dikonfirmasi</Tag>}
+        title="Konfirmasi Pesanan"
+        subTitle={COD_PAYMENT_METHOD}
         extra={[
           <Button key="2" onClick={prev}>
             <ArrowLeftOutlined /> Kembali
           </Button>,
-          <Button key="1" type="primary" loading={placingDirect} onClick={placeOrder}>
+          <Button
+            key="1"
+            type="primary"
+            className="btn-shopee-solid"
+            loading={placingDirect}
+            onClick={placeOrder}
+          >
             Buat Pesanan <CheckCircleOutlined />
           </Button>,
         ]}
       />
-      <Divider orientation="left">Alamat Pengiriman</Divider>
-      <Descriptions size="small" column={2}>
-        <Descriptions.Item label="Alamat">
-          {shippingAddress?.address}
+
+      <Divider orientation="left">Cara Terima Barang</Divider>
+      <div className="delivery-choice-grid" style={{ marginBottom: 14 }}>
+        <button
+          type="button"
+          className={`delivery-choice-card ${isPickup ? "active" : ""}`}
+          onClick={() => {
+            setDeliveryMethod("pickup");
+            setAppliedVoucher(null);
+          }}
+        >
+          <span className="delivery-choice-icon">
+            <ShopOutlined />
+          </span>
+          <span className="delivery-choice-copy">
+            <strong>Ambil Sendiri di Toko</strong>
+            <span>Tanpa pengantar</span>
+          </span>
+          <span className="delivery-choice-price tabular-nums">Gratis</span>
+        </button>
+
+        <button
+          type="button"
+          className={`delivery-choice-card ${!isPickup ? "active" : ""}`}
+          onClick={() => {
+            setDeliveryMethod("delivery");
+            setAppliedVoucher(null);
+          }}
+        >
+          <span className="delivery-choice-icon">
+            <CarOutlined />
+          </span>
+          <span className="delivery-choice-copy">
+            <strong>Dikirim Pengantar</strong>
+            <span>Diantar driver lokal sampai terkirim</span>
+          </span>
+          <span className="delivery-choice-price tabular-nums">
+            {formatRupiah(FLAT_DELIVERY_FEE)}
+          </span>
+        </button>
+      </div>
+
+      {!isPickup && (
+        <Alert
+          type="info"
+          showIcon
+          icon={<CarOutlined style={{ color: "#c2185b" }} />}
+          style={{
+            marginBottom: 14,
+            background: "#fff0f5",
+            borderColor: "#f8bbd0",
+          }}
+          message="Pesanan otomatis masuk ke daftar pengantar lokal"
+          description="Driver yang sedang aktif akan mengambil tugas pengantaran dan mengubah status menjadi Sedang Diantar lalu Terkirim."
+        />
+      )}
+
+      <Descriptions size="small" column={{ xs: 1, sm: 2 }} bordered>
+        <Descriptions.Item label={isPickup ? "Lokasi Ambil" : "Alamat Antar"}>
+          {formattedAddress}
         </Descriptions.Item>
-        <Descriptions.Item label="Kota / Kecamatan">
-          {shippingAddress?.city}
+        <Descriptions.Item label="Nomor WhatsApp">
+          <Input
+            size="small"
+            prefix={<PhoneOutlined />}
+            placeholder="081234567890"
+            value={buyerPhone}
+            onChange={(e) => setBuyerPhone(e.target.value)}
+            style={{ maxWidth: 220 }}
+          />
         </Descriptions.Item>
-        <Descriptions.Item label="Provinsi">
-          {shippingAddress?.state}
+        <Descriptions.Item label="Metode Bayar">
+          {COD_PAYMENT_METHOD}
         </Descriptions.Item>
-        <Descriptions.Item label="Kode Pos">
-          {shippingAddress?.pincode}
-        </Descriptions.Item>
-        <Descriptions.Item label="Sistem Transaksi">
-          <Tag color="magenta">{COD_PAYMENT_METHOD}</Tag>
-        </Descriptions.Item>
-        <Descriptions.Item label="Poin Ditukarkan">
-          <Tag color={effectivePointsUsed > 0 ? "green" : "default"}>
-            <StarOutlined /> {effectivePointsUsed} Poin (-{formatRupiah(pointsDiscount)})
-          </Tag>
+        <Descriptions.Item label="Poin Dipakai">
+          {effectivePointsUsed > 0
+            ? `${effectivePointsUsed} Poin (-${formatRupiah(pointsDiscount)})`
+            : "Tidak pakai poin"}
         </Descriptions.Item>
       </Descriptions>
 
-      <Divider orientation="left">Mode Pengiriman Kurir Lokal</Divider>
-      <Radio.Group
-        value={shippingMode}
-        onChange={(e) => {
-          setShippingMode(e.target.value);
-          setAppliedVoucher(null);
-        }}
-        style={{ display: "flex", flexWrap: "wrap", gap: 8 }}
-      >
-        {SHIPPING_MODES.map((m) => {
-          const fee = m.value === "pickup" ? 0 : m.base + (shopCount - 1) * m.extra;
-          return (
-            <Radio.Button key={m.value} value={m.value}>
-              {m.label} · {fee === 0 ? "Gratis" : formatRupiah(fee)}
-            </Radio.Button>
-          );
-        })}
-      </Radio.Group>
-
-      <Divider orientation="left">Voucher Pasar Arjawinangun</Divider>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", maxWidth: 460 }}>
+      <Divider orientation="left">Voucher (Opsional)</Divider>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", maxWidth: 440 }}>
         <Input
           prefix={<TagOutlined style={{ color: "#e91e63" }} />}
-          placeholder="Contoh: PASAR10 / ONGKIRGRATIS / HEMAT15K"
+          placeholder="PASAR10 / ONGKIRGRATIS / HEMAT15K"
           value={voucherInput}
           onChange={(e) => setVoucherInput(e.target.value)}
         />

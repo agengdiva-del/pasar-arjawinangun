@@ -15,17 +15,16 @@ import {
   Popconfirm,
   Table,
   Tabs,
-  Tag,
   message,
 } from "antd";
 import {
+  CarOutlined,
   CheckCircleOutlined,
   DeleteOutlined,
   EditOutlined,
   EnvironmentOutlined,
   EyeOutlined,
   PlusOutlined,
-  RocketOutlined,
   SettingOutlined,
   ShopOutlined,
   ShoppingOutlined,
@@ -49,6 +48,7 @@ import { SHOP_TYPES, ShopType } from "../../utils/roles";
 import {
   SavedShopResult,
   deleteFirebaseProduct,
+  fetchFirebaseDeliveryOrders,
   fetchMyFirebaseProducts,
   fetchMyFirebaseShop,
   getFriendlyFirestoreError,
@@ -85,13 +85,12 @@ interface SellerOrderRow {
   _id: string;
   buyerName: string;
   shippingCity: string;
-  paymentMethod: string;
-  isPaid: boolean;
+  deliveryMethod?: "pickup" | "delivery";
+  driverName?: string;
+  status?: string;
   isDelivered: boolean;
   sellerItems: Array<{ name: string; qty: number; price: number }>;
-  sellerItemsCount: number;
   sellerTotal: number;
-  createdAt: string;
 }
 
 export const SellerCenter: FC = () => {
@@ -112,7 +111,6 @@ export const SellerCenter: FC = () => {
   const [myProducts, setMyProducts] = useState<Product[]>([]);
   const [stats, setStats] = useState({
     totalProducts: 0,
-    totalStock: 0,
     totalSold: 0,
   });
   const [sellerOrders, setSellerOrders] = useState<SellerOrderRow[]>([]);
@@ -202,30 +200,56 @@ export const SellerCenter: FC = () => {
       setMyProducts(safeProds);
       setStats({
         totalProducts: safeProds.length,
-        totalStock: safeProds.reduce((sum, p) => sum + Number(p.count || 0), 0),
         totalSold: safeProds.reduce((sum, p) => sum + Number(p.soldCount || 0), 0),
       });
 
-      if ((shopDoc || hasShop) && !shouldSkipBackendCalls()) {
-        try {
-          const ordRes = await API.fetchSellerOrders();
-          setSellerOrders(Array.isArray(ordRes?.data) ? ordRes.data : []);
-        } catch {
-          setSellerOrders([]);
+      if (shopDoc || hasShop) {
+        let rows: SellerOrderRow[] = [];
+        if (!shouldSkipBackendCalls()) {
+          try {
+            const ordRes = await API.fetchSellerOrders();
+            if (Array.isArray(ordRes?.data)) {
+              rows = ordRes.data;
+            }
+          } catch {
+            rows = [];
+          }
         }
+        if (rows.length === 0) {
+          const fbOrders = await fetchFirebaseDeliveryOrders();
+          const currentShopId = shopDoc?.id || auth.shopId || "";
+          const currentShopName = (shopDoc?.name || auth.shopName || "").toLowerCase();
+          rows = fbOrders
+            .filter(
+              (o: any) =>
+                !currentShopId ||
+                o.shopId === currentShopId ||
+                (currentShopName &&
+                  String(o.shopName || "").toLowerCase() === currentShopName)
+            )
+            .map((o: any) => ({
+              _id: o._id,
+              buyerName: o.buyerName || "Pembeli",
+              shippingCity: o.shippingCity || "Arjawinangun",
+              deliveryMethod: o.deliveryMethod || "delivery",
+              driverName: o.driverName || "",
+              status: o.status || "menunggu",
+              isDelivered: Boolean(o.isDelivered || o.status === "selesai"),
+              sellerItems: [],
+              sellerTotal: Number(o.itemsPrice || o.totalPrice || 0),
+            }));
+        }
+        setSellerOrders(rows);
       } else {
         setSellerOrders([]);
       }
     } catch (err: any) {
       const msg = getFriendlyFirestoreError(
         err,
-        "Gagal memuat data toko dari Firestore."
+        "Gagal memuat data toko."
       );
-      if (isOfflineFirestoreError(err)) {
-        message.info(msg);
-      } else {
-        message.error(msg);
-      }
+      if (isOfflineFirestoreError(err)) message.info(msg);
+      else message.error(msg);
     } finally {
       setLoadingData(false);
     }
@@ -237,9 +261,7 @@ export const SellerCenter: FC = () => {
 
   const handleOpenOrUpdateShop = async (values: any, isEdit = false) => {
     if (!firebase.firebaseUser) {
-      message.info(
-        "Silakan masuk dengan akun Google atau Email terlebih dahulu untuk menyimpan toko ke Firestore."
-      );
+      message.info("Silakan masuk terlebih dahulu untuk membuka toko.");
       history.push("/login");
       return;
     }
@@ -269,9 +291,7 @@ export const SellerCenter: FC = () => {
       );
       dispatch(getProductListRequest());
       message.success(
-        isEdit
-          ? "Informasi toko berhasil diperbarui di Firestore!"
-          : "Selamat! Toko Anda kini aktif dan tersimpan di Firestore."
+        isEdit ? "Informasi toko diperbarui." : "Toko Anda sekarang aktif."
       );
       if (isEdit) {
         setEditShopOpen(false);
@@ -280,13 +300,10 @@ export const SellerCenter: FC = () => {
     } catch (err: any) {
       const msg = getFriendlyFirestoreError(
         err,
-        err?.message || "Gagal menyimpan data toko ke Firestore."
+        err?.message || "Gagal menyimpan data toko."
       );
-      if (isOfflineFirestoreError(err)) {
-        message.info(msg);
-      } else {
-        message.error(msg);
-      }
+      if (isOfflineFirestoreError(err)) message.info(msg);
+      else message.error(msg);
     } finally {
       setOpeningShop(false);
     }
@@ -304,17 +321,14 @@ export const SellerCenter: FC = () => {
         myShop ? !myShop.isOpen : false
       );
       setMyShop((prev) => (prev ? { ...prev, isOpen: nextState } : prev));
-      message.success(nextState ? "Status Toko: BUKA" : "Status Toko: TUTUP");
+      message.success(nextState ? "Toko dibuka." : "Toko ditutup sementara.");
     } catch (err: any) {
       const msg = getFriendlyFirestoreError(
         err,
-        err?.message || "Gagal mengubah status buka/tutup toko."
+        err?.message || "Gagal mengubah status toko."
       );
-      if (isOfflineFirestoreError(err)) {
-        message.info(msg);
-      } else {
-        message.error(msg);
-      }
+      if (isOfflineFirestoreError(err)) message.info(msg);
+      else message.error(msg);
     } finally {
       setTogglingOpen(false);
     }
@@ -323,33 +337,30 @@ export const SellerCenter: FC = () => {
   const handleDeleteProduct = async (id: string) => {
     try {
       await deleteFirebaseProduct(id);
-      message.success("Barang berhasil dihapus dari toko.");
+      message.success("Barang berhasil dihapus.");
       dispatch(getProductListRequest());
       loadSellerData();
     } catch (err: any) {
       const msg = getFriendlyFirestoreError(
         err,
-        err?.message || "Gagal menghapus produk."
+        err?.message || "Gagal menghapus barang."
       );
-      if (isOfflineFirestoreError(err)) {
-        message.info(msg);
-      } else {
-        message.error(msg);
-      }
+      if (isOfflineFirestoreError(err)) message.info(msg);
+      else message.error(msg);
     }
   };
 
   const handleRequestMall = async () => {
     if (shouldSkipBackendCalls()) {
       message.info(
-        "Pengajuan verifikasi Toko Mall membutuhkan konfirmasi admin. Silakan kirim pesan melalui Kotak Saran."
+        "Ajukan verifikasi Toko Mall melalui Kotak Saran untuk ditinjau admin."
       );
       return;
     }
     setRequestingMall(true);
     try {
       const res = await API.requestMallVerificationApi();
-      message.success(res?.data?.message || "Pengajuan Toko Mall terkirim ke Admin.");
+      message.success(res?.data?.message || "Pengajuan Toko Mall terkirim.");
     } catch (err: any) {
       message.error(getCustomError(err).message);
     } finally {
@@ -376,24 +387,17 @@ export const SellerCenter: FC = () => {
         active,
         active ? flashPrice : undefined
       );
-      message.success(
-        active
-          ? "Flash Sale berhasil diaktifkan!"
-          : "Flash Sale dinonaktifkan."
-      );
+      message.success(active ? "Flash Sale aktif." : "Flash Sale dimatikan.");
       setFlashProduct(null);
       dispatch(getProductListRequest());
       loadSellerData();
     } catch (err: any) {
       const msg = getFriendlyFirestoreError(
         err,
-        err?.message || "Gagal memperbarui status Flash Sale."
+        err?.message || "Gagal memperbarui Flash Sale."
       );
-      if (isOfflineFirestoreError(err)) {
-        message.info(msg);
-      } else {
-        message.error(msg);
-      }
+      if (isOfflineFirestoreError(err)) message.info(msg);
+      else message.error(msg);
     } finally {
       setSavingFlash(false);
     }
@@ -403,21 +407,21 @@ export const SellerCenter: FC = () => {
     return (
       <div className="page-shell">
         <div className="marketplace-section seller-guest-box">
-          <ShopOutlined style={{ fontSize: 44, color: "#e91e63" }} />
-          <h2>Buka Toko Gratis di Pasar Arjawinangun</h2>
+          <ShopOutlined style={{ fontSize: 42, color: "#e91e63" }} />
+          <h2>Buka Toko di Pasar Arjawinangun</h2>
           <p>
-            Masuk atau daftar akun terlebih dahulu untuk membuka toko pribadi dan
-            mulai menjual barang ke seluruh pembeli di Cirebon dan sekitarnya.
+            Masuk terlebih dahulu untuk membuat toko gratis dan memajang barang
+            jualan Anda ke pembeli lokal.
           </p>
           <div className="seller-guest-actions">
             <Link to="/login">
               <Button className="btn-shopee-solid" size="large">
-                Masuk ke Akun
+                Masuk
               </Button>
             </Link>
             <Link to="/register">
               <Button className="btn-shopee-outline" size="large">
-                Daftar Akun Baru
+                Daftar Akun
               </Button>
             </Link>
           </div>
@@ -433,31 +437,29 @@ export const SellerCenter: FC = () => {
           <PageHeader
             style={{ padding: "0 0 12px" }}
             onBack={() => history.goBack()}
-            title="Buka Toko Gratis"
-            subTitle="Mulai berjualan di Pasar Arjawinangun"
+            title="Buka Toko"
+            subTitle="Gratis tanpa biaya bulanan"
           />
 
           <div className="seller-onboard-grid">
             <div className="seller-onboard-info">
-              <div className="seller-onboard-badge">
-                <RocketOutlined /> Pendaftaran Penjual 1 Menit
-              </div>
-              <h2>Jual Produk Lokal &amp; Usaha Anda Sekarang</h2>
+              <h2>Siapkan Toko Anda</h2>
               <p>
-                Setiap pengguna Pasar Arjawinangun dapat membuka toko gratis dan
-                langsung memajang produk ke etalase serta pencarian berperingkat.
+                Cukup isi nama toko, pilih kategori usaha, dan tentukan lokasi.
+                Setelah aktif, Anda bisa langsung menambahkan barang jualan.
               </p>
               <ul className="seller-benefit-list">
                 <li>
-                  <CheckCircleOutlined /> Gratis buka toko tanpa biaya bulanan
+                  <CheckCircleOutlined />
+                  <span>Tambah barang simpel: foto (&lt; 1 MB), nama, kategori, harga, deskripsi</span>
                 </li>
                 <li>
-                  <CheckCircleOutlined /> Upload foto produk atau pilih template
-                  cepat
+                  <CheckCircleOutlined />
+                  <span>Pembeli bisa pilih Ambil Sendiri atau Dikirim pengantar</span>
                 </li>
                 <li>
-                  <CheckCircleOutlined /> Pantau stok, harga, dan pesanan masuk
-                  secara langsung
+                  <CheckCircleOutlined />
+                  <span>Transaksi COD langsung tanpa potongan komisi</span>
                 </li>
               </ul>
             </div>
@@ -485,21 +487,21 @@ export const SellerCenter: FC = () => {
                 >
                   <Input
                     prefix={<ShopOutlined />}
-                    placeholder="Contoh: Kios Batik Arjawinangun"
+                    placeholder="Contoh: Warung Berkah Arjawinangun"
                     size="large"
                   />
                 </Form.Item>
 
                 <Form.Item
-                  label="Jenis Toko"
+                  label="Jenis Usaha"
                   name="shopType"
-                  rules={[{ required: true, message: "Pilih jenis toko" }]}
+                  rules={[{ required: true, message: "Pilih jenis usaha" }]}
                 >
                   <ShopTypePicker />
                 </Form.Item>
 
                 <Form.Item
-                  label="Kota / Lokasi Pengiriman"
+                  label="Lokasi Toko"
                   name="shopCity"
                   rules={[{ required: true, message: "Lokasi toko wajib diisi" }]}
                 >
@@ -509,14 +511,11 @@ export const SellerCenter: FC = () => {
                   />
                 </Form.Item>
 
-                <Form.Item
-                  label="Deskripsi Singkat Toko"
-                  name="shopDescription"
-                >
+                <Form.Item label="Deskripsi Singkat (Opsional)" name="shopDescription">
                   <Input.TextArea
                     rows={3}
                     maxLength={500}
-                    placeholder="Ceritakan produk unggulan yang Anda jual..."
+                    placeholder="Contoh: Sedia sembako, kue basah, dan jajanan pasar segar setiap pagi."
                   />
                 </Form.Item>
 
@@ -528,7 +527,7 @@ export const SellerCenter: FC = () => {
                   loading={openingShop}
                   className="btn-shopee-solid"
                 >
-                  <ShopOutlined /> Buka Toko &amp; Mulai Jualan
+                  Buka Toko Sekarang
                 </Button>
               </Form>
             </Card>
@@ -540,7 +539,7 @@ export const SellerCenter: FC = () => {
 
   const productColumns = [
     {
-      title: "Produk",
+      title: "Barang",
       key: "product",
       render: (record: Product) => {
         const img =
@@ -548,14 +547,14 @@ export const SellerCenter: FC = () => {
             ? getFallbackImage(record.category)
             : record.image;
         return (
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <img
               src={img}
               alt={record.name}
               style={{
                 width: 48,
                 height: 48,
-                borderRadius: 4,
+                borderRadius: 6,
                 objectFit: "cover",
                 border: "1px solid #eeeeee",
                 flexShrink: 0,
@@ -566,12 +565,7 @@ export const SellerCenter: FC = () => {
                 {record.name}
               </div>
               <div style={{ fontSize: 12, color: "#777777" }}>
-                {record.category} · {record.brand}
-                {record.isPromoted && (
-                  <Tag color="gold" style={{ marginLeft: 6 }}>
-                    HEMAT
-                  </Tag>
-                )}
+                {record.category}
               </div>
             </div>
           </div>
@@ -591,36 +585,14 @@ export const SellerCenter: FC = () => {
           <span className="tabular-nums" style={{ fontWeight: 700, color: "#e91e63" }}>
             {formatRupiah(record.price)}
           </span>
-          {record.flashSaleActive && (
-            <Tag color="volcano" style={{ marginLeft: 6 }}>
-              FLASH -{record.flashSaleDiscountPercent || 0}%
-            </Tag>
-          )}
         </div>
       ),
     },
     {
-      title: "Stok",
-      dataIndex: "count",
-      render: (count: number) =>
-        count > 0 ? (
-          <Tag color="green">{count} unit</Tag>
-        ) : (
-          <Tag color="red">Habis</Tag>
-        ),
-    },
-    {
       title: "Terjual",
-      key: "soldCount",
-      render: (record: Product) => (
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <span>{record.soldCount || 0}</span>
-          {Number(record.soldCount || 0) > 100 && !record.flashSaleActive && (
-            <Tag color="magenta" style={{ width: "fit-content" }}>
-              <ThunderboltOutlined /> Tawaran Flash Sale
-            </Tag>
-          )}
-        </div>
+      dataIndex: "soldCount",
+      render: (sold: number) => (
+        <span className="tabular-nums">{sold || 0}</span>
       ),
     },
     {
@@ -631,16 +603,10 @@ export const SellerCenter: FC = () => {
           {(Number(record.soldCount || 0) > 100 || record.flashSaleActive) && (
             <Button
               size="small"
-              type={record.flashSaleActive ? "default" : "primary"}
               icon={<ThunderboltOutlined />}
-              style={
-                !record.flashSaleActive
-                  ? { background: "#e91e63", borderColor: "#e91e63" }
-                  : undefined
-              }
               onClick={() => openFlashModal(record)}
             >
-              {record.flashSaleActive ? "Kelola Flash Sale" : "Aktifkan Flash Sale"}
+              {record.flashSaleActive ? "Flash Aktif" : "Flash Sale"}
             </Button>
           )}
           <Button
@@ -661,7 +627,7 @@ export const SellerCenter: FC = () => {
             Lihat
           </Button>
           <Popconfirm
-            title="Hapus barang ini dari toko Anda?"
+            title="Hapus barang ini?"
             onConfirm={() => record._id && handleDeleteProduct(record._id)}
             okText="Hapus"
             cancelText="Batal"
@@ -675,12 +641,16 @@ export const SellerCenter: FC = () => {
 
   const orderColumns = [
     {
-      title: "ID Pesanan",
+      title: "Pesanan",
       dataIndex: "_id",
-      render: (id: string) => `#${String(id).slice(-6).toUpperCase()}`,
+      render: (id: string) => (
+        <Link to={`/orders/${id}`} style={{ fontWeight: 600, color: "#c2185b" }}>
+          #{String(id).slice(-6).toUpperCase()}
+        </Link>
+      ),
     },
     {
-      title: "Pembeli & Tujuan",
+      title: "Pembeli",
       key: "buyer",
       render: (row: SellerOrderRow) => (
         <div>
@@ -690,35 +660,37 @@ export const SellerCenter: FC = () => {
       ),
     },
     {
-      title: "Barang Toko Anda",
-      key: "items",
+      title: "Pengiriman",
+      key: "delivery",
       render: (row: SellerOrderRow) => (
-        <div>
-          {row.sellerItems.map((it, i) => (
-            <div key={i} style={{ fontSize: 12.5 }}>
-              {it.name} ({it.qty}x)
-            </div>
-          ))}
+        <div style={{ fontSize: 12.5 }}>
+          <div>{row.deliveryMethod === "pickup" ? "Ambil Sendiri" : "Dikirim Pengantar"}</div>
+          {row.driverName && (
+            <div style={{ color: "#777777" }}>Driver: {row.driverName}</div>
+          )}
         </div>
       ),
     },
     {
-      title: "Pendapatan",
+      title: "Total",
       dataIndex: "sellerTotal",
       render: (val: number) => (
-        <strong style={{ color: "#e91e63" }}>{formatRupiah(val)}</strong>
+        <strong className="tabular-nums" style={{ color: "#e91e63" }}>
+          {formatRupiah(val)}
+        </strong>
       ),
     },
     {
       title: "Status",
       key: "status",
       render: (row: SellerOrderRow) => (
-        <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-          <Tag color="magenta">COD Langsung</Tag>
-          <Tag color={row.isDelivered ? "green" : "blue"}>
-            {row.isDelivered ? "Terkirim" : "Perlu Dikirim"}
-          </Tag>
-        </div>
+        <span style={{ fontWeight: 600, color: row.isDelivered ? "#2e7d32" : "#c2185b" }}>
+          {row.isDelivered
+            ? "Terkirim"
+            : row.status === "diantar"
+            ? "Sedang Diantar"
+            : "Menunggu"}
+        </span>
       ),
     },
   ];
@@ -728,11 +700,11 @@ export const SellerCenter: FC = () => {
       <div className="seller-banner-card">
         <div className="seller-banner-main">
           <Avatar
-            size={60}
+            size={56}
             style={{
               backgroundColor: "#ffffff",
-              color: "#e91e63",
-              fontSize: 24,
+              color: "#c2185b",
+              fontSize: 22,
               fontWeight: 800,
               flexShrink: 0,
             }}
@@ -740,132 +712,113 @@ export const SellerCenter: FC = () => {
             {(shopName || "T").charAt(0).toUpperCase()}
           </Avatar>
           <div>
-            <div className="seller-banner-title-row">
-              <h1>{shopName}</h1>
-              <span className="seller-tier-badge">{shopTier}</span>
-              <span className="seller-type-badge">{shopType}</span>
-            </div>
+            <h1 className="seller-banner-title">{shopName}</h1>
             <div className="seller-banner-meta">
-              <span>
-                <EnvironmentOutlined /> {shopCity}
-              </span>
-              {shopDescription && <span>· {shopDescription}</span>}
+              {shopTier} · {shopType} · {shopCity} ·{" "}
+              {myShop && !myShop.isOpen ? "Tutup Sementara" : "Buka"}
             </div>
+            {shopDescription && (
+              <p className="seller-banner-desc">{shopDescription}</p>
+            )}
           </div>
         </div>
 
-        <div className="seller-banner-actions">
-          {shopTier !== "Mall" && (
-            <Button
-              loading={requestingMall}
-              onClick={handleRequestMall}
-              style={{ borderColor: "#ffffff", color: "#c2185b", background: "#fff" }}
-            >
-              Ajukan Verifikasi Toko Mall
-            </Button>
-          )}
-          <Button
-            loading={togglingOpen}
-            onClick={handleToggleShopOpen}
-          >
-            {myShop && !myShop.isOpen ? "Buka Toko" : "Tutup Sementara"}
-          </Button>
-          {(auth.isAdmin || (auth.roles || []).includes("courier")) && (
-            <Button onClick={() => history.push("/kurir")}>
-              Dashboard Kurir
-            </Button>
-          )}
-          {(auth.isAdmin || (auth.roles || []).includes("provider")) && (
-            <Button onClick={() => history.push("/jasa-saya")}>
-              Dashboard Jasa
-            </Button>
-          )}
-          {auth.isAdmin && (
-            <Button onClick={() => history.push("/adminpanel")}>
-              Panel Admin
-            </Button>
-          )}
-          <Button
-            icon={<EyeOutlined />}
-            onClick={() => history.push(`/toko/${myShop?.id || auth.shopId || auth._id}`)}
-          >
-            Lihat Etalase Toko
-          </Button>
-          <Button
-            icon={<SettingOutlined />}
-            onClick={() => {
-              editShopForm.setFieldsValue({
-                shopName,
-                shopCity,
-                shopType,
-                shopDescription,
-              });
-              setEditShopOpen(true);
-            }}
-          >
-            Edit Info Toko
-          </Button>
-          <Button
-            type="primary"
-            className="btn-shopee-solid"
-            icon={<PlusOutlined />}
-            onClick={() => {
-              setEditingProduct(null);
-              setProductModalOpen(true);
-            }}
-          >
-            Jual Barang Baru
-          </Button>
-        </div>
+        <Button
+          type="primary"
+          size="large"
+          className="seller-primary-cta"
+          icon={<PlusOutlined />}
+          onClick={() => {
+            setEditingProduct(null);
+            setProductModalOpen(true);
+          }}
+        >
+          Tambah Barang
+        </Button>
       </div>
 
-      <div className="seller-kpi-grid">
+      <div className="seller-quick-bar">
+        <Button
+          size="small"
+          icon={<EyeOutlined />}
+          onClick={() => history.push(`/toko/${myShop?.id || auth.shopId || auth._id}`)}
+        >
+          Lihat Etalase
+        </Button>
+        <Button
+          size="small"
+          icon={<SettingOutlined />}
+          onClick={() => {
+            editShopForm.setFieldsValue({
+              shopName,
+              shopCity,
+              shopType,
+              shopDescription,
+            });
+            setEditShopOpen(true);
+          }}
+        >
+          Edit Toko
+        </Button>
+        <Button
+          size="small"
+          loading={togglingOpen}
+          onClick={handleToggleShopOpen}
+        >
+          {myShop && !myShop.isOpen ? "Buka Toko" : "Tutup Sementara"}
+        </Button>
+        <Button
+          size="small"
+          icon={<CarOutlined />}
+          onClick={() => history.push("/kurir")}
+        >
+          Pengantar (Driver)
+        </Button>
+        {(auth.isAdmin || (auth.roles || []).includes("provider")) && (
+          <Button size="small" onClick={() => history.push("/jasa-saya")}>
+            Jasa Saya
+          </Button>
+        )}
+        {shopTier !== "Mall" && (
+          <Button
+            size="small"
+            loading={requestingMall}
+            onClick={handleRequestMall}
+          >
+            Ajukan Mall
+          </Button>
+        )}
+        {auth.isAdmin && (
+          <Button size="small" onClick={() => history.push("/adminpanel")}>
+            Admin
+          </Button>
+        )}
+      </div>
+
+      <div className="seller-kpi-grid" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
         <div className="seller-kpi-card">
-          <span className="seller-kpi-label">Produk Aktif</span>
+          <span className="seller-kpi-label">Barang Aktif</span>
           <strong className="seller-kpi-value">{stats.totalProducts}</strong>
         </div>
         <div className="seller-kpi-card">
-          <span className="seller-kpi-label">Total Stok</span>
-          <strong className="seller-kpi-value">{stats.totalStock}</strong>
-        </div>
-        <div className="seller-kpi-card">
-          <span className="seller-kpi-label">Barang Terjual</span>
+          <span className="seller-kpi-label">Terjual</span>
           <strong className="seller-kpi-value">{stats.totalSold}</strong>
         </div>
         <div className="seller-kpi-card">
-          <span className="seller-kpi-label">Pesanan Masuk</span>
+          <span className="seller-kpi-label">Pesanan</span>
           <strong className="seller-kpi-value">{sellerOrders.length}</strong>
         </div>
       </div>
 
       <div className="marketplace-section">
         <Tabs defaultActiveKey="products">
-          <TabPane
-            tab={`Barang Dijual (${myProducts.length})`}
-            key="products"
-          >
-            {myProducts.some((p) => Number(p.soldCount || 0) > 100 && !p.flashSaleActive) && (
-              <Alert
-                type="info"
-                showIcon
-                icon={<ThunderboltOutlined style={{ color: "#e91e63" }} />}
-                style={{
-                  marginBottom: 14,
-                  background: "#fff0f5",
-                  borderColor: "#f8bbd0",
-                }}
-                message="Tawaran Flash Sale Tersedia!"
-                description={`Ada ${
-                  myProducts.filter((p) => Number(p.soldCount || 0) > 100 && !p.flashSaleActive).length
-                } produk Anda yang telah terjual lebih dari 100 unit. Klik "Aktifkan Flash Sale" dan turunkan harga untuk masuk etalase Flash Sale!`}
-              />
-            )}
+          <TabPane tab={`Barang (${myProducts.length})`} key="products">
             {loadingData ? (
               <Loading />
             ) : myProducts.length === 0 ? (
               <Empty
                 image={<ShoppingOutlined style={{ fontSize: 40, color: "#e91e63" }} />}
-                description="Toko Anda belum memiliki barang jualan."
+                description="Belum ada barang di toko Anda."
               >
                 <Button
                   type="primary"
@@ -890,14 +843,11 @@ export const SellerCenter: FC = () => {
             )}
           </TabPane>
 
-          <TabPane
-            tab={`Pesanan Masuk (${sellerOrders.length})`}
-            key="orders"
-          >
+          <TabPane tab={`Pesanan (${sellerOrders.length})`} key="orders">
             {loadingData ? (
               <Loading />
             ) : sellerOrders.length === 0 ? (
-              <Empty description="Belum ada pesanan masuk untuk barang toko Anda." />
+              <Empty description="Belum ada pesanan masuk." />
             ) : (
               <Table
                 columns={orderColumns}
@@ -925,7 +875,7 @@ export const SellerCenter: FC = () => {
       />
 
       <Modal
-        title="Pengaturan Informasi Toko"
+        title="Edit Informasi Toko"
         visible={editShopOpen}
         onCancel={() => setEditShopOpen(false)}
         footer={null}
@@ -947,14 +897,14 @@ export const SellerCenter: FC = () => {
             <Input prefix={<ShopOutlined />} />
           </Form.Item>
           <Form.Item
-            label="Jenis Toko"
+            label="Jenis Usaha"
             name="shopType"
-            rules={[{ required: true, message: "Pilih jenis toko" }]}
+            rules={[{ required: true, message: "Pilih jenis usaha" }]}
           >
             <ShopTypePicker />
           </Form.Item>
           <Form.Item
-            label="Kota / Lokasi"
+            label="Lokasi Toko"
             name="shopCity"
             rules={[{ required: true, message: "Lokasi wajib diisi" }]}
           >
@@ -963,7 +913,7 @@ export const SellerCenter: FC = () => {
           <Form.Item label="Deskripsi Toko" name="shopDescription">
             <Input.TextArea rows={3} maxLength={500} />
           </Form.Item>
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          <div className="modal-footer-actions">
             <Button onClick={() => setEditShopOpen(false)}>Batal</Button>
             <Button
               type="primary"
@@ -971,18 +921,14 @@ export const SellerCenter: FC = () => {
               loading={openingShop}
               className="btn-shopee-solid"
             >
-              Simpan Perubahan
+              Simpan
             </Button>
           </div>
         </Form>
       </Modal>
 
       <Modal
-        title={
-          flashProduct
-            ? `Atur Flash Sale: ${flashProduct.name}`
-            : "Atur Flash Sale"
-        }
+        title={flashProduct ? `Flash Sale: ${flashProduct.name}` : "Flash Sale"}
         visible={Boolean(flashProduct)}
         onCancel={() => setFlashProduct(null)}
         footer={null}
@@ -1002,39 +948,30 @@ export const SellerCenter: FC = () => {
                 type="info"
                 showIcon
                 style={{ background: "#fff0f5", borderColor: "#f8bbd0" }}
-                message={`Terjual ${flashProduct.soldCount || 0} unit (Memenuhi syarat > 100)`}
-                description="Flash Sale mewajibkan harga lebih rendah dari harga normal agar pembeli mendapatkan potongan nyata."
+                message={`Harga normal: ${formatRupiah(basePrice)}`}
+                description="Masukkan harga Flash Sale yang lebih rendah dari harga normal."
               />
-              <div>
-                <div style={{ fontSize: 12.5, color: "#666" }}>Harga Normal</div>
-                <strong style={{ fontSize: 16 }}>{formatRupiah(basePrice)}</strong>
-              </div>
-              <div>
-                <div style={{ fontSize: 12.5, color: "#666", marginBottom: 4 }}>
-                  Harga Flash Sale (harus &lt; {formatRupiah(basePrice)})
+              <InputNumber
+                min={500}
+                max={Math.max(500, basePrice - 100)}
+                step={1000}
+                value={flashPrice}
+                onChange={(v) => setFlashPrice(Number(v || 0))}
+                style={{ width: "100%" }}
+              />
+              {pct > 0 && (
+                <div style={{ color: "#2e7d32", fontWeight: 600, fontSize: 13 }}>
+                  Diskon -{pct}% (Hemat {formatRupiah(basePrice - flashPrice)})
                 </div>
-                <InputNumber
-                  min={1000}
-                  max={Math.max(1000, basePrice - 100)}
-                  step={1000}
-                  value={flashPrice}
-                  onChange={(v) => setFlashPrice(Number(v || 0))}
-                  style={{ width: "100%" }}
-                />
-                {pct > 0 && (
-                  <div style={{ marginTop: 6, color: "#26aa99", fontWeight: 600, fontSize: 13 }}>
-                    Potongan Flash Sale: -{pct}% (Hemat {formatRupiah(basePrice - flashPrice)})
-                  </div>
-                )}
-              </div>
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+              )}
+              <div className="modal-footer-actions">
                 {flashProduct.flashSaleActive && (
                   <Button
                     danger
                     loading={savingFlash}
                     onClick={() => handleSaveFlashSale(false)}
                   >
-                    Nonaktifkan Flash Sale
+                    Matikan
                   </Button>
                 )}
                 <Button onClick={() => setFlashProduct(null)}>Batal</Button>
@@ -1045,7 +982,7 @@ export const SellerCenter: FC = () => {
                   className="btn-shopee-solid"
                   onClick={() => handleSaveFlashSale(true)}
                 >
-                  Simpan &amp; Aktifkan Flash Sale
+                  Simpan
                 </Button>
               </div>
             </div>

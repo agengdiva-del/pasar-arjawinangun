@@ -1,158 +1,188 @@
-import { FC, useEffect, useMemo, useState } from "react";
+import { FC, useCallback, useEffect, useMemo, useState } from "react";
 import { useHistory } from "react-router-dom";
 import {
-  Alert,
   Button,
   Card,
   Empty,
   Input,
   PageHeader,
   Steps,
-  Switch,
   Tabs,
-  Tag,
   message,
 } from "antd";
 import {
   CarOutlined,
   CheckCircleOutlined,
   EnvironmentOutlined,
+  PhoneOutlined,
+  ReloadOutlined,
   ShopOutlined,
+  UserOutlined,
   WhatsAppOutlined,
 } from "@ant-design/icons";
-import * as API from "../../services/api";
 import {
-  advanceFirebaseDeliveryStatus,
-  CourierStage,
+  claimFirebaseDeliveryTask,
+  fetchFirebaseDriverDeliveries,
+  getFriendlyFirestoreError,
+  isOfflineFirestoreError,
+  markFirebaseDeliveryCompleted,
 } from "../../services/firebaseService";
 import { useAuth } from "../../hooks";
+import { useFirebase } from "../../components/FirebaseProvider";
+import { Loading } from "../../components/Loading";
 import { formatRupiah } from "../../utils/format";
-import { getCustomError } from "../../utils/api-helper";
 import { buildSafeWhatsAppUrl } from "../../utils/share";
 
 const { Step } = Steps;
 const { TabPane } = Tabs;
 
-const DELIVERY_STEPS = [
-  { key: "siap_ambil", label: "Ambil Pesanan", actionLabel: "Ambil Pesanan (Menuju Toko)", next: "menuju_toko" },
-  { key: "menuju_toko", label: "Menuju Toko", actionLabel: "Sudah Ambil di Toko", next: "diambil_toko" },
-  { key: "diambil_toko", label: "Ambil di Toko", actionLabel: "Mulai Antar Pesanan", next: "diantar" },
-  { key: "diantar", label: "Antar Pesanan", actionLabel: "Tandai Sudah Sampai", next: "sudah_sampai" },
-  { key: "sudah_sampai", label: "Sudah Sampai", actionLabel: "Konfirmasi Dibayar (COD)", next: "dibayar" },
-  { key: "dibayar", label: "Dibayar", actionLabel: "", next: "" },
-] as const;
+const DRIVER_NAME_KEY = "pa_driver_name";
+const DRIVER_PHONE_KEY = "pa_driver_phone";
 
-const STATUS_INDEX: Record<string, number> = {
-  siap_ambil: 0,
-  menuju_toko: 1,
-  diambil_toko: 2,
-  diambil: 2,
-  diantar: 3,
-  sudah_sampai: 4,
-  dibayar: 5,
-  selesai: 5,
-};
+function getSimpleStage(status?: string): 0 | 1 | 2 {
+  const s = String(status || "siap_ambil").toLowerCase();
+  if (s === "terkirim" || s === "dibayar" || s === "selesai") return 2;
+  if (s === "siap_ambil" || s === "menunggu") return 0;
+  return 1;
+}
 
-const STATUS_META: Record<string, { label: string; color: string }> = {
-  siap_ambil: { label: "MENUNGGU DIAMBIL", color: "gold" },
-  menuju_toko: { label: "MENUJU TOKO", color: "blue" },
-  diambil_toko: { label: "DIAMBIL DI TOKO", color: "cyan" },
-  diantar: { label: "SEDANG DIANTAR", color: "purple" },
-  sudah_sampai: { label: "SUDAH SAMPAI", color: "magenta" },
-  dibayar: { label: "DIBAYAR (SELESAI)", color: "green" },
-};
+function getStageLabel(status?: string): string {
+  const stage = getSimpleStage(status);
+  if (stage === 0) return "Menunggu Pengantar";
+  if (stage === 1) return "Sedang Diantar";
+  return "Terkirim";
+}
 
 export const CourierDashboard: FC = () => {
   const history = useHistory();
   const { authState } = useAuth();
-  const [courier, setCourier] = useState<any>(null);
-  const [tasks, setTasks] = useState<any[]>([]);
-  const [proofNotes, setProofNotes] = useState<Record<string, string>>({});
-  const [activeTab, setActiveTab] = useState("semua");
-  const [updatingId, setUpdatingId] = useState<string>("");
+  const firebase = useFirebase();
+  const auth = authState.auth;
 
-  const loadTasks = () => {
-    API.fetchCourierTasks()
-      .then((res: any) => {
-        setCourier(res?.data?.courier || null);
-        setTasks(Array.isArray(res?.data?.tasks) ? res.data.tasks : []);
-      })
-      .catch((err: any) => message.error(getCustomError(err).message));
-  };
+  const [driverName, setDriverName] = useState<string>(() => {
+    try {
+      return localStorage.getItem(DRIVER_NAME_KEY) || auth?.name || "";
+    } catch {
+      return auth?.name || "";
+    }
+  });
+  const [driverPhone, setDriverPhone] = useState<string>(() => {
+    try {
+      return localStorage.getItem(DRIVER_PHONE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+
+  const [tasks, setTasks] = useState<any[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [activeTab, setActiveTab] = useState<string>("menunggu");
+  const [actingId, setActingId] = useState<string>("");
+
+  const loadTasks = useCallback(async () => {
+    if (!firebase.firebaseUser) {
+      setTasks([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const list = await fetchFirebaseDriverDeliveries();
+      setTasks(list);
+    } catch (err: any) {
+      const msg = getFriendlyFirestoreError(err, "Gagal memuat daftar pengantaran.");
+      if (isOfflineFirestoreError(err)) {
+        message.info(msg);
+      } else {
+        message.error(msg);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [firebase.firebaseUser]);
 
   useEffect(() => {
-    if (!authState.auth) {
+    if (!auth) {
       history.push("/login");
       return;
     }
+    if (!driverName && auth.name) {
+      setDriverName(auth.name);
+    }
     loadTasks();
-  }, [authState.auth, history]);
+  }, [auth, driverName, history, loadTasks]);
 
-  const handleToggleOnline = async (checked: boolean) => {
-    if (!courier) return;
+  const persistDriverInfo = (nameVal: string, phoneVal: string) => {
     try {
-      const res = await API.updateCourierStatusApi(courier._id, checked);
-      setCourier(res.data);
-      message.success(checked ? "Status kurir: ONLINE" : "Status kurir: OFFLINE");
-    } catch (err: any) {
-      message.error(getCustomError(err).message);
+      localStorage.setItem(DRIVER_NAME_KEY, nameVal);
+      localStorage.setItem(DRIVER_PHONE_KEY, phoneVal);
+    } catch {
+      // Ignore storage error
     }
   };
 
-  const updateTask = async (taskId: string, nextStatus: string) => {
-    setUpdatingId(taskId);
+  const handleClaim = async (task: any) => {
+    const cleanName = driverName.trim() || auth?.name || "Pengantar Lokal";
+    persistDriverInfo(cleanName, driverPhone.trim());
+    setActingId(task._id);
     try {
-      const proof =
-        proofNotes[taskId] ||
-        (nextStatus === "dibayar"
-          ? "Pesanan diserahkan & pembayaran COD diterima tunai."
-          : nextStatus === "sudah_sampai"
-          ? "Kurir tiba di alamat pembeli."
-          : undefined);
-      await API.updateDeliveryTaskApi(taskId, {
-        status: nextStatus,
-        proofNote: proof,
-      });
-      advanceFirebaseDeliveryStatus(
-        taskId,
-        nextStatus as CourierStage,
-        proof
-      ).catch(() => undefined);
-      const label = STATUS_META[nextStatus]?.label || nextStatus;
-      message.success(`Status diperbarui: ${label}`);
-      loadTasks();
+      await claimFirebaseDeliveryTask(task._id, cleanName, driverPhone.trim());
+      message.success("Pesanan diambil. Status: Sedang Diantar.");
+      await loadTasks();
+      setActiveTab("diantar");
     } catch (err: any) {
-      message.error(getCustomError(err).message);
+      const msg = getFriendlyFirestoreError(err, err?.message || "Gagal mengambil tugas.");
+      if (isOfflineFirestoreError(err)) message.info(msg);
+      else message.error(msg);
     } finally {
-      setUpdatingId("");
+      setActingId("");
     }
   };
 
-  const counts = useMemo(() => {
-    return {
-      waiting: tasks.filter((t) => t.status === "siap_ambil").length,
-      active: tasks.filter(
-        (t) =>
-          t.status !== "siap_ambil" &&
-          t.status !== "dibayar" &&
-          t.status !== "selesai"
-      ).length,
-      paid: tasks.filter((t) => t.status === "dibayar" || t.status === "selesai").length,
-    };
-  }, [tasks]);
+  const handleMarkDelivered = async (task: any) => {
+    setActingId(task._id);
+    try {
+      await markFirebaseDeliveryCompleted(task._id, task.orderId || task._id);
+      message.success("Pesanan berhasil ditandai Terkirim.");
+      await loadTasks();
+      setActiveTab("terkirim");
+    } catch (err: any) {
+      const msg = getFriendlyFirestoreError(
+        err,
+        err?.message || "Gagal menandai terkirim."
+      );
+      if (isOfflineFirestoreError(err)) message.info(msg);
+      else message.error(msg);
+    } finally {
+      setActingId("");
+    }
+  };
+
+  const counts = useMemo(
+    () => ({
+      waiting: tasks.filter((t) => getSimpleStage(t.status) === 0).length,
+      onTheWay: tasks.filter((t) => getSimpleStage(t.status) === 1).length,
+      delivered: tasks.filter((t) => getSimpleStage(t.status) === 2).length,
+      earnings: tasks
+        .filter(
+          (t) =>
+            getSimpleStage(t.status) === 2 &&
+            t.courierId === firebase.firebaseUser?.uid
+        )
+        .reduce((sum, t) => sum + Number(t.fee || 0), 0),
+    }),
+    [firebase.firebaseUser?.uid, tasks]
+  );
 
   const filteredTasks = useMemo(() => {
-    if (activeTab === "menunggu") return tasks.filter((t) => t.status === "siap_ambil");
-    if (activeTab === "berjalan") {
-      return tasks.filter(
-        (t) =>
-          t.status !== "siap_ambil" &&
-          t.status !== "dibayar" &&
-          t.status !== "selesai"
-      );
+    if (activeTab === "menunggu") {
+      return tasks.filter((t) => getSimpleStage(t.status) === 0);
     }
-    if (activeTab === "dibayar") {
-      return tasks.filter((t) => t.status === "dibayar" || t.status === "selesai");
+    if (activeTab === "diantar") {
+      return tasks.filter((t) => getSimpleStage(t.status) === 1);
+    }
+    if (activeTab === "terkirim") {
+      return tasks.filter((t) => getSimpleStage(t.status) === 2);
     }
     return tasks;
   }, [activeTab, tasks]);
@@ -163,220 +193,175 @@ export const CourierDashboard: FC = () => {
         <PageHeader
           style={{ padding: "0 0 12px" }}
           onBack={() => history.goBack()}
-          title="Dashboard Kurir Lokal"
-          subTitle={
-            courier
-              ? `${courier.name} · ${courier.vehicle} (${courier.plateNumber})`
-              : "Alur pengantaran COD Pasar Arjawinangun"
-          }
+          title="Pengantar (Driver)"
+          subTitle="Ambil pesanan → Antar → Terkirim"
           extra={
-            courier && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                <CarOutlined style={{ color: "#e91e63" }} />
-                <span>{courier.isOnline ? "Online" : "Offline"}</span>
-                <Switch checked={courier.isOnline} onChange={handleToggleOnline} />
-              </span>
-            )
+            <Button icon={<ReloadOutlined />} onClick={loadTasks} loading={loading}>
+              Muat Ulang
+            </Button>
           }
         />
 
-        <Alert
-          type="info"
-          showIcon
-          style={{
-            marginBottom: 14,
-            background: "#fff0f5",
-            borderColor: "#f8bbd0",
-          }}
-          message="Alur Tugas Pengantaran COD (6 Tahap)"
-          description="Ambil Pesanan → Menuju Toko → Ambil di Toko → Antar Pesanan → Sudah Sampai → Dibayar. Tagih pembayaran tunai COD sesuai nominal tertera dan serahkan kembali ke pedagang/toko."
-        />
-
-        {courier && (
-          <div className="seller-kpi-grid" style={{ marginBottom: 16 }}>
-            <div className="seller-kpi-card">
-              <span className="seller-kpi-label">Menunggu Diambil</span>
-              <strong className="seller-kpi-value">{counts.waiting}</strong>
-            </div>
-            <div className="seller-kpi-card">
-              <span className="seller-kpi-label">Dalam Pengantaran</span>
-              <strong className="seller-kpi-value">{counts.active}</strong>
-            </div>
-            <div className="seller-kpi-card">
-              <span className="seller-kpi-label">Sudah Dibayar</span>
-              <strong className="seller-kpi-value">{counts.paid}</strong>
-            </div>
-            <div className="seller-kpi-card">
-              <span className="seller-kpi-label">Total Pendapatan Ongkos</span>
-              <strong className="seller-kpi-value">
-                {formatRupiah(courier.totalEarnings)}
-              </strong>
-            </div>
+        <div className="seller-kpi-grid" style={{ marginBottom: 16 }}>
+          <div className="seller-kpi-card">
+            <span className="seller-kpi-label">Menunggu</span>
+            <strong className="seller-kpi-value">{counts.waiting}</strong>
           </div>
-        )}
+          <div className="seller-kpi-card">
+            <span className="seller-kpi-label">Sedang Diantar</span>
+            <strong className="seller-kpi-value">{counts.onTheWay}</strong>
+          </div>
+          <div className="seller-kpi-card">
+            <span className="seller-kpi-label">Terkirim</span>
+            <strong className="seller-kpi-value">{counts.delivered}</strong>
+          </div>
+          <div className="seller-kpi-card">
+            <span className="seller-kpi-label">Ongkos Selesai</span>
+            <strong className="seller-kpi-value">
+              {formatRupiah(counts.earnings)}
+            </strong>
+          </div>
+        </div>
 
-        <Tabs activeKey={activeTab} onChange={setActiveTab}>
+        <Card size="small" className="driver-identity-card">
+          <div className="driver-identity-row">
+            <span className="driver-identity-label">
+              <CarOutlined /> Identitas Pengantar
+            </span>
+            <Input
+              prefix={<UserOutlined />}
+              placeholder="Nama driver"
+              value={driverName}
+              onChange={(e) => {
+                setDriverName(e.target.value);
+                persistDriverInfo(e.target.value, driverPhone);
+              }}
+              style={{ maxWidth: 220 }}
+            />
+            <Input
+              prefix={<PhoneOutlined />}
+              placeholder="No. WA driver (opsional)"
+              value={driverPhone}
+              onChange={(e) => {
+                setDriverPhone(e.target.value);
+                persistDriverInfo(driverName, e.target.value);
+              }}
+              style={{ maxWidth: 210 }}
+            />
+          </div>
+        </Card>
+
+        <Tabs activeKey={activeTab} onChange={setActiveTab} style={{ marginTop: 12 }}>
+          <TabPane tab={`Menunggu (${counts.waiting})`} key="menunggu" />
+          <TabPane tab={`Diantar (${counts.onTheWay})`} key="diantar" />
+          <TabPane tab={`Terkirim (${counts.delivered})`} key="terkirim" />
           <TabPane tab={`Semua (${tasks.length})`} key="semua" />
-          <TabPane tab={`Ambil Pesanan (${counts.waiting})`} key="menunggu" />
-          <TabPane tab={`Sedang Berjalan (${counts.active})`} key="berjalan" />
-          <TabPane tab={`Dibayar / Selesai (${counts.paid})`} key="dibayar" />
         </Tabs>
 
-        {filteredTasks.length === 0 ? (
-          <Card>
-            <Empty description="Belum ada tugas pengantaran di tahap ini." />
-          </Card>
+        {loading ? (
+          <Loading />
+        ) : filteredTasks.length === 0 ? (
+          <Empty description="Belum ada pesanan di tahap ini." />
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div className="driver-task-list">
             {filteredTasks.map((task) => {
-              const stepIdx = STATUS_INDEX[task.status] ?? 0;
-              const stepInfo = DELIVERY_STEPS[stepIdx] || DELIVERY_STEPS[0];
-              const meta = STATUS_META[task.status] || {
-                label: String(task.status).toUpperCase(),
-                color: "magenta",
-              };
-              const isPaid = stepIdx >= 5;
-              const shopWa = buildSafeWhatsAppUrl(
-                task.shopPhone,
-                `Halo ${task.shopName || "Toko"}, saya kurir Pasar Arjawinangun menuju toko untuk mengambil pesanan #${String(task.orderId).slice(-6).toUpperCase()}.`
-              );
+              const stage = getSimpleStage(task.status);
+              const isMine = task.courierId === firebase.firebaseUser?.uid;
+              const isUnassigned = !task.courierId || task.courierId === "unassigned";
+              const shortId = String(task.orderId || task._id)
+                .slice(-6)
+                .toUpperCase();
               const buyerWa = buildSafeWhatsAppUrl(
                 task.buyerPhone,
-                `Halo ${task.buyerName || "Kak"}, saya kurir Pasar Arjawinangun sedang mengantar pesanan #${String(task.orderId).slice(-6).toUpperCase()}.`
+                `Halo ${task.buyerName || "Kak"}, saya pengantar Pasar Arjawinangun untuk pesanan #${shortId}.`
               );
 
               return (
-                <Card
-                  key={task._id}
-                  size="small"
-                  style={{ borderColor: isPaid ? "#b7eb8f" : "#f8bbd0" }}
-                  title={
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        flexWrap: "wrap",
-                        gap: 8,
-                      }}
-                    >
-                      <span>
-                        Pesanan <strong>#{String(task.orderId).slice(-6).toUpperCase()}</strong>{" "}
-                        <Tag>{String(task.shippingMode || "instant").toUpperCase()}</Tag>
+                <Card key={task._id} size="small" className="driver-task-card">
+                  <div className="driver-task-head">
+                    <div>
+                      <strong>Pesanan #{shortId}</strong>
+                      <span className="driver-task-meta">
+                        {" "}
+                        · {getStageLabel(task.status)}
+                        {task.courierName ? ` · Driver: ${task.courierName}` : ""}
                       </span>
-                      <Tag color={meta.color}>{meta.label}</Tag>
                     </div>
-                  }
-                >
-                  <div style={{ marginBottom: 14, overflowX: "auto", paddingBottom: 4 }}>
-                    <Steps
-                      size="small"
-                      current={stepIdx}
-                      status={isPaid ? "finish" : "process"}
-                    >
-                      {DELIVERY_STEPS.map((s) => (
-                        <Step key={s.key} title={s.label} />
-                      ))}
-                    </Steps>
+                    <strong className="driver-task-fee tabular-nums">
+                      Ongkos {formatRupiah(task.fee)}
+                    </strong>
                   </div>
 
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                      gap: 10,
-                      marginBottom: 12,
-                      fontSize: 13,
-                    }}
+                  <Steps
+                    size="small"
+                    current={stage}
+                    status={stage === 2 ? "finish" : "process"}
+                    style={{ margin: "12px 0" }}
                   >
-                    <div style={{ background: "#fafafa", padding: 10, borderRadius: 6 }}>
-                      <div style={{ fontWeight: 700, color: "#c2185b", marginBottom: 3 }}>
+                    <Step title="Menunggu" />
+                    <Step title="Diantar" />
+                    <Step title="Terkirim" />
+                  </Steps>
+
+                  <div className="driver-route-grid">
+                    <div className="driver-route-box">
+                      <span className="driver-route-title">
                         <ShopOutlined /> Ambil di Toko
-                      </div>
-                      <div>{task.shopName || "Toko Pasar Arjawinangun"}</div>
-                      <div style={{ color: "#666", fontSize: 12 }}>
-                        {task.pickupLocation}
-                      </div>
-                      {shopWa && (
-                        <a href={shopWa} target="_blank" rel="noopener noreferrer">
-                          <Button
-                            size="small"
-                            icon={<WhatsAppOutlined />}
-                            style={{ marginTop: 6, color: "#15803d", borderColor: "#86efac" }}
-                          >
-                            WA Toko
-                          </Button>
-                        </a>
-                      )}
+                      </span>
+                      <strong>{task.shopName || "Toko Pasar Arjawinangun"}</strong>
+                      <span className="driver-route-sub">{task.pickupLocation}</span>
                     </div>
 
-                    <div style={{ background: "#fafafa", padding: 10, borderRadius: 6 }}>
-                      <div style={{ fontWeight: 700, color: "#1d4ed8", marginBottom: 3 }}>
+                    <div className="driver-route-box">
+                      <span className="driver-route-title">
                         <EnvironmentOutlined /> Antar ke Pembeli
-                      </div>
-                      <div>{task.buyerName || "Pembeli Lokal"}</div>
-                      <div style={{ color: "#666", fontSize: 12 }}>
-                        {task.dropoffAddress}
-                      </div>
+                      </span>
+                      <strong>{task.buyerName || "Pembeli"}</strong>
+                      <span className="driver-route-sub">{task.dropoffAddress}</span>
+                    </div>
+                  </div>
+
+                  <div className="driver-task-footer">
+                    <div className="driver-cod-note tabular-nums">
+                      Tagih COD: <strong>{formatRupiah(task.codAmount || task.fee)}</strong>
+                    </div>
+
+                    <div className="driver-task-actions">
                       {buyerWa && (
                         <a href={buyerWa} target="_blank" rel="noopener noreferrer">
-                          <Button
-                            size="small"
-                            icon={<WhatsAppOutlined />}
-                            style={{ marginTop: 6, color: "#15803d", borderColor: "#86efac" }}
-                          >
+                          <Button size="small" icon={<WhatsAppOutlined />}>
                             WA Pembeli
                           </Button>
                         </a>
                       )}
-                    </div>
-
-                    <div style={{ background: "#fff0f5", padding: 10, borderRadius: 6 }}>
-                      <div style={{ fontSize: 12, color: "#666" }}>Ongkos Kurir</div>
-                      <div style={{ fontSize: 16, fontWeight: 800, color: "#e91e63" }}>
-                        {formatRupiah(task.fee)}
-                      </div>
-                      <div style={{ fontSize: 12, color: "#444", marginTop: 4 }}>
-                        Tagih COD:{" "}
-                        <strong>
-                          {formatRupiah(task.codAmount || task.fee)}
-                        </strong>
-                      </div>
+                      {stage === 0 && (isUnassigned || isMine) && (
+                        <Button
+                          type="primary"
+                          className="btn-shopee-solid"
+                          loading={actingId === task._id}
+                          onClick={() => handleClaim(task)}
+                        >
+                          Ambil &amp; Mulai Antar
+                        </Button>
+                      )}
+                      {stage === 1 && isMine && (
+                        <Button
+                          type="primary"
+                          className="btn-shopee-solid"
+                          icon={<CheckCircleOutlined />}
+                          loading={actingId === task._id}
+                          onClick={() => handleMarkDelivered(task)}
+                        >
+                          Tandai Terkirim
+                        </Button>
+                      )}
+                      {stage === 2 && (
+                        <span className="driver-done-text">
+                          <CheckCircleOutlined /> Terkirim
+                        </span>
+                      )}
                     </div>
                   </div>
-
-                  {!isPaid ? (
-                    <div
-                      style={{
-                        display: "flex",
-                        gap: 8,
-                        flexWrap: "wrap",
-                        alignItems: "center",
-                      }}
-                    >
-                      <Input
-                        style={{ flex: 1, minWidth: 200 }}
-                        placeholder="Catatan serah terima / bukti bayar COD (opsional)"
-                        value={proofNotes[task._id] || ""}
-                        onChange={(e) =>
-                          setProofNotes((p) => ({ ...p, [task._id]: e.target.value }))
-                        }
-                      />
-                      <Button
-                        type="primary"
-                        className="btn-shopee-solid"
-                        loading={updatingId === task._id}
-                        onClick={() => updateTask(task._id, stepInfo.next)}
-                      >
-                        {stepInfo.actionLabel}
-                      </Button>
-                    </div>
-                  ) : (
-                    <div style={{ fontSize: 12.5, color: "#389e0d", fontWeight: 600 }}>
-                      <CheckCircleOutlined /> Selesai &amp; Dibayar COD
-                      {task.proofNote ? ` — ${task.proofNote}` : ""}
-                    </div>
-                  )}
                 </Card>
               );
             })}

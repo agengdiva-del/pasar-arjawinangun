@@ -47,6 +47,8 @@ const createOrder = function* (action: Action): Generator<any, void, any> {
       ]
         .filter(Boolean)
         .join(", "),
+      deliveryMethod: payload.deliveryMethod === "pickup" ? "pickup" : "delivery",
+      buyerPhone: payload.buyerPhone || "",
     });
 
   if (shouldSkipBackendCalls()) {

@@ -98,7 +98,6 @@ export const Header: FC = () => {
   const roles: string[] = Array.isArray(authState.auth?.roles)
     ? authState.auth!.roles!
     : [];
-  const isCourier = authState.auth?.isAdmin || roles.includes("courier");
   const isProvider = authState.auth?.isAdmin || roles.includes("provider");
 
   const menu = (
@@ -124,13 +123,11 @@ export const Header: FC = () => {
           {authState.auth?.hasShop ? "Toko Saya (Jual Barang)" : "Buka Toko Gratis"}
         </Link>
       </Menu.Item>
-      {isCourier && (
-        <Menu.Item key="courier">
-          <Link to="/kurir">
-            <CarOutlined /> Dashboard Kurir Lokal
-          </Link>
-        </Menu.Item>
-      )}
+      <Menu.Item key="courier">
+        <Link to="/kurir">
+          <CarOutlined /> Pengantar (Driver)
+        </Link>
+      </Menu.Item>
       {isProvider && (
         <Menu.Item key="provider">
           <Link to="/jasa-saya">
@@ -407,7 +404,7 @@ export const Header: FC = () => {
               <li>
                 Koleksi Firestore mencakup: <code>products</code>,{" "}
                 <code>shops</code>, <code>services</code>,{" "}
-                <code>deliveries</code> (6 tahap), <code>feedbacks</code>,{" "}
+                <code>deliveries</code>, <code>feedbacks</code>,{" "}
                 <code>orders</code>, <code>loyalty</code>, dan <code>users</code>.
               </li>
             </ol>
