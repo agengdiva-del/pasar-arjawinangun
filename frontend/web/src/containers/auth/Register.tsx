@@ -25,10 +25,7 @@ import {
 // Services & Utils
 import * as API from "../../services/api";
 import { shouldSkipBackendCalls } from "../../config/app";
-import {
-  getCustomError,
-  isBackendUnavailableError,
-} from "../../utils/api-helper";
+import { getCustomError } from "../../utils/api-helper";
 
 // Custom Hooks
 import { useAuth } from "../../hooks";
@@ -100,13 +97,8 @@ export const Register: FC = () => {
     setFormError(null);
     setSubmitLoading(true);
     try {
-      // In APK builds without a remote HTTPS API endpoint, register directly via Firebase Auth + Firestore
-      if (shouldSkipBackendCalls()) {
-        if (!firebase.configured) {
-          throw new Error(
-            "Konfigurasi Firebase belum tersedia dan URL backend APK belum diatur."
-          );
-        }
+      // Utamakan Firebase Auth + Firestore agar akun baru langsung bisa login & memakai fitur Firestore
+      if (firebase.configured) {
         await firebase.registerWithEmail({
           name: cleanName,
           email: cleanEmail,
@@ -117,47 +109,33 @@ export const Register: FC = () => {
         return;
       }
 
-      // Try backend registration first when API is reachable
-      try {
-        const res: any = await API.registerUser({
-          name: cleanName,
-          email: cleanEmail,
-          phone: cleanPhone,
-          password,
-          role: selectedRole,
-        });
-        const data = res?.data;
-        if (
-          res?.status !== 201 ||
-          !data ||
-          typeof data !== "object" ||
-          !("token" in data)
-        ) {
-          throw new Error(
-            data?.message || data?.error || "Gagal mendaftarkan akun baru."
-          );
-        }
-        dispatch(clearUserProfile());
-        dispatch(registerAuthSuccess(data));
-        dispatch(getUserProfileRequest());
-        return;
-      } catch (backendErr: any) {
-        // Fallback directly to Firebase Auth + Firestore users/{uid} when backend is 502/503/504/timeout/HTML
-        if (firebase.configured && isBackendUnavailableError(backendErr)) {
-          message.info(
-            "Backend sedang tidak terjangkau — mendaftarkan akun langsung ke Firebase."
-          );
-          await firebase.registerWithEmail({
-            name: cleanName,
-            email: cleanEmail,
-            phone: cleanPhone,
-            password,
-            role: selectedRole,
-          });
-          return;
-        }
-        throw backendErr;
+      if (shouldSkipBackendCalls()) {
+        throw new Error(
+          "Konfigurasi Firebase belum tersedia dan URL backend APK belum diatur."
+        );
       }
+
+      const res: any = await API.registerUser({
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        password,
+        role: selectedRole,
+      });
+      const data = res?.data;
+      if (
+        res?.status !== 201 ||
+        !data ||
+        typeof data !== "object" ||
+        !("token" in data)
+      ) {
+        throw new Error(
+          data?.message || data?.error || "Gagal mendaftarkan akun baru."
+        );
+      }
+      dispatch(clearUserProfile());
+      dispatch(registerAuthSuccess(data));
+      dispatch(getUserProfileRequest());
     } catch (err: any) {
       const msg = getCustomError(err).message;
       setFormError(msg);

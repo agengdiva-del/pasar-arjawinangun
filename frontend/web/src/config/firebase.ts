@@ -146,8 +146,9 @@ export function mapFirebaseAuthError(err: any): string {
     case "auth/weak-password":
       return "Kata sandi terlalu lemah. Gunakan minimal 6 karakter.";
     case "auth/user-not-found":
+    case "auth/invalid-credential":
     case "auth/invalid-login-credentials":
-      return "Akun dengan email tersebut belum ditemukan atau kata sandi salah.";
+      return "Email belum terdaftar atau kata sandi salah. Jika akun dibuat dengan Google, silakan gunakan tombol Masuk dengan Google.";
     case "auth/wrong-password":
       return "Kata sandi yang Anda masukkan salah.";
     case "auth/user-disabled":

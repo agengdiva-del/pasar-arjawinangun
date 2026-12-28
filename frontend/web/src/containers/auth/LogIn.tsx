@@ -77,20 +77,11 @@ export const LogIn: FC = () => {
 
   const executeLogin = async (emailRaw: string, password: string) => {
     const cleanEmail = emailRaw.trim().toLowerCase();
+    const isDemoEmail = DEMO_ACCOUNTS.some((acc) => acc.email === cleanEmail);
     setFormError(null);
     setSubmitLoading(true);
     try {
-      if (shouldSkipBackendCalls()) {
-        if (!firebase.configured) {
-          throw new Error(
-            "Konfigurasi Firebase belum tersedia dan URL backend APK belum diatur."
-          );
-        }
-        await firebase.signInWithEmail(cleanEmail, password);
-        return;
-      }
-
-      try {
+      const tryBackendLogin = async () => {
         const res: any = await API.loginUser({ email: cleanEmail, password });
         const data = res?.data;
         if (
@@ -106,21 +97,51 @@ export const LogIn: FC = () => {
         dispatch(clearUserProfile());
         dispatch(loginAuthSuccess(data));
         dispatch(getUserProfileRequest());
-        return;
-      } catch (backendErr: any) {
-        if (
-          firebase.configured &&
-          isBackendUnavailableError(backendErr) &&
-          cleanEmail.includes("@")
-        ) {
-          message.info(
-            "Backend sedang tidak terjangkau — masuk langsung via Firebase Auth."
+      };
+
+      // Mode APK standalone tanpa endpoint backend
+      if (shouldSkipBackendCalls()) {
+        if (!firebase.configured) {
+          throw new Error(
+            "Konfigurasi Firebase belum tersedia dan URL backend APK belum diatur."
           );
+        }
+        await firebase.signInWithEmail(cleanEmail, password);
+        return;
+      }
+
+      // Akun demo lokal langsung memakai backend
+      if (isDemoEmail) {
+        try {
+          await tryBackendLogin();
+          return;
+        } catch (demoErr: any) {
+          if (firebase.configured && isBackendUnavailableError(demoErr)) {
+            await firebase.signInWithEmail(cleanEmail, password);
+            return;
+          }
+          throw demoErr;
+        }
+      }
+
+      // Email reguler: utamakan Firebase Auth agar akun yang didaftarkan via Firebase bisa langsung masuk
+      if (firebase.configured && cleanEmail.includes("@")) {
+        try {
           await firebase.signInWithEmail(cleanEmail, password);
           return;
+        } catch (firebaseErr: any) {
+          // Fallback ke backend lokal untuk akun lama yang tersimpan di backend sebelum migrasi Firebase
+          try {
+            await tryBackendLogin();
+            return;
+          } catch {
+            throw firebaseErr;
+          }
         }
-        throw backendErr;
       }
+
+      // Login nomor HP atau saat Firebase belum dikonfigurasi
+      await tryBackendLogin();
     } catch (err: any) {
       const msg = getCustomError(err).message;
       setFormError(msg);
